@@ -59,8 +59,11 @@ Actions > Fork Docker image > Run workflow on `main`, pick `patch`, `minor` or `
    - `DOCKERHUB_TOKEN`: a Docker Hub access token with Read & Write scope (Docker Hub > Account
      settings > Personal access tokens)
 3. **Turn off upstream's release workflows**, which push to `wandererltd/community-edition`, commit
-   version bumps with upstream's deploy key and SSH-deploy upstream's servers. Without their secrets
-   they only fail, but they would run on every push:
+   version bumps and SSH-deploy upstream's servers. Do this straight after enabling Actions, before
+   anything is merged: `build.yml` needs no secrets to commit a `chore: release version vX.Y.Z` bump of
+   `mix.exs` and `CHANGELOG.md` to `main` and push an upstream-style `vX.Y.Z` tag and draft release.
+   If that happens, revert the commit and delete the tag and draft release.
+   Disable them with:
    ```bash
    gh workflow disable build.yml -R apettey/wanderer
    gh workflow disable build-develop.yml -R apettey/wanderer
