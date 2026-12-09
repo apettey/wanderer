@@ -160,6 +160,7 @@ defmodule WandererApp.Application do
           WandererApp.Esi.InitClientsTask,
           WandererApp.Scheduler,
           WandererApp.Server.ServerStatusTracker,
+          WandererApp.Fork.EsiHealth,
           WandererApp.Server.TheraDataFetcher,
           WandererApp.Server.TurnurDataFetcher,
           {WandererApp.Character.TrackerPoolSupervisor, []},
