@@ -87,12 +87,14 @@ defmodule WandererAppWeb.Router do
   ]
 
   pipeline :admin_bauth do
-    plug :admin_basic_auth
+    # Fork: EVE character admins, with a password fallback while ESI is down
+    plug WandererAppWeb.Fork.AdminAccess
   end
 
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
+    plug WandererAppWeb.Fork.AdminFallbackSession
     plug :fetch_live_flash
     plug :put_root_layout, html: {WandererAppWeb.Layouts, :root}
     plug :protect_from_forgery
@@ -512,6 +514,7 @@ defmodule WandererAppWeb.Router do
 
     live_session :admin,
       on_mount: [
+        {WandererAppWeb.Fork.AdminFallbackSession, :check},
         {WandererAppWeb.UserAuth, :ensure_authenticated},
         {WandererAppWeb.UserAuth, :ensure_admin},
         WandererAppWeb.Nav
@@ -526,6 +529,7 @@ defmodule WandererAppWeb.Router do
 
     error_tracker_dashboard("/errors",
       on_mount: [
+        {WandererAppWeb.Fork.AdminFallbackSession, :check},
         {WandererAppWeb.UserAuth, :ensure_authenticated},
         {WandererAppWeb.UserAuth, :ensure_admin}
       ]
@@ -543,6 +547,7 @@ defmodule WandererAppWeb.Router do
 
     live_session :authenticated,
       on_mount: [
+        {WandererAppWeb.Fork.AdminFallbackSession, :check},
         {WandererAppWeb.UserAuth, :ensure_authenticated},
         WandererAppWeb.Nav
       ] do

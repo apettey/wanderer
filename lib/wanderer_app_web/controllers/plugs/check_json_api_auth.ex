@@ -122,14 +122,7 @@ defmodule WandererAppWeb.Plugs.CheckJsonApiAuth do
     end
   end
 
-  defp get_user_role(user) do
-    admins = WandererApp.Env.admins()
-
-    case Enum.empty?(admins) or user.hash in admins do
-      true -> :admin
-      false -> :user
-    end
-  end
+  defp get_user_role(user), do: WandererApp.Fork.Admins.role(user)
 
   defp get_auth_type(conn) do
     case get_req_header(conn, "authorization") do
