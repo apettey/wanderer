@@ -39,7 +39,7 @@ check "code change -> patch"                     "patch true 1.4.3"  "$code"    
 check "docs only -> skip"                        "skip false 1.4.2"  "$docs"    -t fork-v1.4.2
 check "docs + one code file -> patch"            "patch true 1.4.3"  "${docs}mix.exs"$'\n' -t fork-v1.4.2
 check "blog post under priv/ -> patch"           "patch true 1.4.3"  $'priv/posts/2026/12-09-x.md\n' -t fork-v1.4.2
-check "CHANGELOG.md -> skip"                     "skip false 1.4.2"  $'CHANGELOG.md\n' -t fork-v1.4.2
+check "CHANGELOG.md (in the image) -> patch"     "patch true 1.4.3"  $'CHANGELOG.md\n' -t fork-v1.4.2
 check "CRLF and no trailing newline"             "skip false 1.4.2"  $'README.md\r\nchanges/a/README.md' -t fork-v1.4.2
 check "no files reported -> patch"               "patch true 1.4.3"  ""         -t fork-v1.4.2
 

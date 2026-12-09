@@ -50,11 +50,11 @@ rank() {
 	esac
 }
 
-# Docs-only paths never produce a release on their own. Markdown under priv/ (blog posts, the
-# changelog page) ships in the image, so it is not docs.
+# Docs-only paths never produce a release on their own. Markdown under priv/ (blog posts) and
+# CHANGELOG.md (copied into the image for the /changelog page) ship in the image, so they are not docs.
 is_docs() {
 	case "$1" in
-		priv/*) return 1 ;;
+		priv/*|CHANGELOG.md) return 1 ;;
 		docs/*|changes/*|.claude/*|*.md|*.MD) return 0 ;;
 		*) return 1 ;;
 	esac
