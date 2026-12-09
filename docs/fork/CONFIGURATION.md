@@ -95,12 +95,12 @@ otherwise count all clients together.
   `X-Forwarded-For`, or set the header to the client's address (nginx with
   `$proxy_add_x_forwarded_for`, Traefik, and Caddy do: Caddy replaces the header with its peer's
   address unless that peer is in Caddy's own `trusted_proxies`).
-- Behind Cloudflare, either have that proxy set `X-Forwarded-For` from `CF-Connecting-IP` (as ours
-  does), or set Caddy's `trusted_proxies` to Cloudflare's ranges **and** list them here as well. With
-  only one of the two, the client is Cloudflare's edge address and clients share counters again.
-  Either way the proxy must accept connections **only from Cloudflare** (firewall to Cloudflare's
-  ranges, Authenticated Origin Pulls, or a tunnel): otherwise anyone who finds the origin can connect
-  to it directly with a made-up `CF-Connecting-IP` and pick their own client IP.
+- Behind Cloudflare, have the proxy set `X-Forwarded-For` from `CF-Connecting-IP` (as ours does),
+  and list only that proxy here. Don't list Cloudflare's ranges instead: requests from Cloudflare
+  Workers also come from those ranges and can carry their own `X-Forwarded-For`, so anyone with a
+  Worker could pick their client IP. The proxy must also accept connections **only from Cloudflare**
+  (firewall to Cloudflare's ranges, Authenticated Origin Pulls, or a tunnel): otherwise anyone who
+  finds the origin can connect to it directly with a made-up `CF-Connecting-IP`.
 - With the setting on, each client has its own wrong-password limit, so the `/admin` password is no
   longer protected by one shared limit for everyone: many addresses (a botnet) can try many
   passwords. Use a long random password.
