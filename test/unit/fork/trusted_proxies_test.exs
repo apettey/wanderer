@@ -24,6 +24,18 @@ defmodule WandererApp.Fork.TrustedProxiesTest do
       assert cidrs("10.10.1.20/16") == cidrs("10.10.0.0/16")
     end
 
+    test "IPv4-mapped entries are read as IPv4" do
+      assert cidrs("::ffff:172.18.0.2") == cidrs("172.18.0.2")
+      assert cidrs("::ffff:172.18.0.0/112") == cidrs("172.18.0.0/16")
+      assert cidrs("::ffff:0:0/96") == cidrs("0.0.0.0/0")
+      assert TrustedProxies.trusted?({172, 18, 0, 2}, cidrs("::ffff:172.18.0.2"))
+
+      assert TrustedProxies.trusted?(
+               {0, 0, 0, 0, 0, 0xFFFF, 0xAC12, 2},
+               cidrs("::ffff:172.18.0.0/112")
+             )
+    end
+
     test "names the first invalid entry" do
       for bad <- [
             "10.0.0.0/33",

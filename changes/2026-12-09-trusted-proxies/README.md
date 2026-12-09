@@ -24,5 +24,6 @@ Turned on by `WANDERER_TRUSTED_PROXIES` (unset = upstream behaviour). Details:
 - **Security:** upstream's per-IP request rate limits (`PhoenixDDoS`) also count per client instead of
   per proxy. Listing a range that clients can reach Wanderer from directly would let them choose their
   own address; the docs say to list only the proxies.
-- Upstream files touched (one line each): `lib/wanderer_app_web/endpoint.ex` (the plug),
-  `config/runtime.exs` (reads the setting), `lib/wanderer_app/env.ex` (accessor).
+- Upstream files touched: `lib/wanderer_app_web/endpoint.ex` (one line: the plug),
+  `config/runtime.exs` (a 10-line block that reads and checks the setting, next to
+  `WANDERER_ADMIN_CHARACTER_IDS`, and one config line), `lib/wanderer_app/env.ex` (one line: accessor).

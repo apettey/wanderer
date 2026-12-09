@@ -73,7 +73,7 @@ Finding a character ID: it is the number in the character's zKillboard or EVE Wh
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `WANDERER_TRUSTED_PROXIES` | unset | Comma-separated IP addresses and CIDR ranges, IPv4 or IPv6, of the reverse proxies in front of Wanderer (e.g. `172.16.0.0/12` for a Docker network). Anything that is not an address or range stops the app at boot. |
+| `WANDERER_TRUSTED_PROXIES` | unset | Comma-separated IP addresses and CIDR ranges, IPv4 or IPv6, of the reverse proxies in front of Wanderer (e.g. `172.20.0.5`, the proxy container's fixed address). Anything that is not an address or range stops the app at boot. |
 
 Unset (upstream behaviour), Wanderer takes the client's IP from the connection, which behind a proxy is
 the proxy's. Set, and only for connections **from** a listed proxy, the client is the right-most
@@ -85,8 +85,16 @@ That address is used everywhere Wanderer uses the client IP: the `/admin` wrong-
 and security logs, and upstream's per-IP request rate limits (`PhoenixDDoS`), which behind a proxy
 otherwise count all clients together.
 
-- List only proxies that add the address they received the request from to `X-Forwarded-For` (Caddy,
-  nginx with `$proxy_add_x_forwarded_for`, Traefik do). Each proxy in the chain must be listed; behind
-  Cloudflare, either list Cloudflare's ranges or have the proxy behind it set `X-Forwarded-For` from
-  `CF-Connecting-IP` (as ours does).
-- Don't list a range that clients can connect from directly: they could then pick any address.
+- **List only the proxies.** Any address in the setting can send Wanderer any `X-Forwarded-For` and
+  so pick its own client IP: a fresh wrong-password counter and rate limit on every request, and any
+  address it likes in the audit logs. Prefer the proxy's fixed address (or a network that only the
+  proxy and Wanderer are on) over a broad range like `172.16.0.0/12`, which covers every Docker
+  network and other containers on the host. If Wanderer's port is published on the host, connections
+  to it can arrive from the Docker network's gateway (`x.x.x.1`): don't trust a range that includes it.
+- The proxy next to Wanderer must append the address it received the request from to
+  `X-Forwarded-For`, or set the header to the client's address (nginx with
+  `$proxy_add_x_forwarded_for`, Traefik, and Caddy do: Caddy replaces the header with its peer's
+  address unless that peer is in Caddy's own `trusted_proxies`).
+- Behind Cloudflare, either have that proxy set `X-Forwarded-For` from `CF-Connecting-IP` (as ours
+  does), or set Caddy's `trusted_proxies` to Cloudflare's ranges **and** list them here as well. With
+  only one of the two, the client is Cloudflare's edge address and clients share counters again.

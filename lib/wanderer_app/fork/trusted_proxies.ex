@@ -13,7 +13,8 @@ defmodule WandererApp.Fork.TrustedProxies do
   client. If every entry is trusted, the left-most one is the client; an entry
   that is not an IP address stops the walk at the last address found.
 
-  IPv4-mapped IPv6 addresses (`::ffff:10.0.0.1`) count as IPv4.
+  IPv4-mapped IPv6 addresses (`::ffff:10.0.0.1`), in the setting and in
+  requests, count as IPv4.
   """
 
   import Bitwise
@@ -91,10 +92,23 @@ defmodule WandererApp.Fork.TrustedProxies do
       end
 
     with {:ok, ip} <- parse_ip(address),
-         {family, bits, int} = to_int(ip),
+         {_family, bits, _int} = to_int(ip),
          {:ok, prefix} <- parse_prefix(prefix, bits) do
+      {family, bits, int, prefix} = mapped_to_ipv4(ip, prefix)
       {:ok, {family, int >>> (bits - prefix) <<< (bits - prefix), prefix}}
     end
+  end
+
+  # An IPv4-mapped entry (::ffff:a.b.c.d, /96 or longer) is the IPv4 range, since
+  # addresses are checked as IPv4 too
+  defp mapped_to_ipv4({0, 0, 0, 0, 0, 0xFFFF, _, _} = ip, prefix) when prefix >= 96 do
+    {family, bits, int} = to_int(normalize(ip))
+    {family, bits, int, prefix - 96}
+  end
+
+  defp mapped_to_ipv4(ip, prefix) do
+    {family, bits, int} = to_int(ip)
+    {family, bits, int, prefix}
   end
 
   defp parse_prefix(nil, bits), do: {:ok, bits}
