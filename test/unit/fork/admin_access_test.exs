@@ -133,6 +133,43 @@ defmodule WandererAppWeb.Fork.AdminAccessTest do
       assert attempt.({"admin", "secret"}).status == 429
     end
 
+    test "IPv6 clients are counted per /64, so changing address inside it doesn't help" do
+      admin_user("1899648001")
+      prefix = :rand.uniform(0xFFFF)
+
+      attempt = fn host, auth ->
+        request(%{}, auth)
+        |> Map.put(:remote_ip, {0x2001, 0xDB8, prefix, 1, 0, 0, 0, host})
+        |> call()
+      end
+
+      for host <- 1..10, do: assert(attempt.(host, {"admin", "wrong"}).status == 401)
+      assert attempt.(11, {"admin", "secret"}).status == 429
+
+      other_64 =
+        request(%{}, {"admin", "secret"})
+        |> Map.put(:remote_ip, {0x2001, 0xDB8, prefix, 2, 0, 0, 0, 1})
+        |> call()
+
+      refute other_64.halted
+    end
+
+    test "throttle_bucket/2" do
+      assert AdminAccess.throttle_bucket({203, 0, 113, 9}, "203.0.113.9") == "203.0.113.9"
+
+      assert AdminAccess.throttle_bucket(
+               {0x2001, 0xDB8, 1, 2, 3, 4, 5, 6},
+               "2001:db8:1:2:3:4:5:6"
+             ) ==
+               "2001:db8:1:2::/64"
+
+      assert AdminAccess.throttle_bucket(
+               {0, 0, 0, 0, 0, 0xFFFF, 0xCB00, 0x7109},
+               "::ffff:203.0.113.9"
+             ) ==
+               "::ffff:203.0.113.9"
+    end
+
     test "behind a trusted proxy, one client's wrong passwords don't lock out another" do
       user = admin_user("1899648001")
       {:ok, cidrs} = WandererApp.Fork.TrustedProxies.parse("10.10.0.0/16")

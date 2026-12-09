@@ -55,7 +55,7 @@ the cookie, and even for an admin page that is still open (its next reconnect is
 
 - Every fallback sign-in is logged as a warning and a security-audit `auth_success` event, and every
   wrong password as an `auth_failure` event, with `auth_method: "admin_password_fallback"`.
-- After 10 wrong passwords from one client IP in 15 minutes, `/admin` answers 429 for the rest of
+- After 10 wrong passwords from one client IP (for IPv6, one /64) in 15 minutes, `/admin` answers 429 for the rest of
   that window. **Behind a reverse proxy, set `WANDERER_TRUSTED_PROXIES`** (see
   [Client IP behind a reverse proxy](#client-ip-behind-a-reverse-proxy)): without it Wanderer sees the
   proxy's address, all clients share one counter, and anyone can lock the fallback for everyone for
@@ -98,3 +98,9 @@ otherwise count all clients together.
 - Behind Cloudflare, either have that proxy set `X-Forwarded-For` from `CF-Connecting-IP` (as ours
   does), or set Caddy's `trusted_proxies` to Cloudflare's ranges **and** list them here as well. With
   only one of the two, the client is Cloudflare's edge address and clients share counters again.
+  Either way the proxy must accept connections **only from Cloudflare** (firewall to Cloudflare's
+  ranges, Authenticated Origin Pulls, or a tunnel): otherwise anyone who finds the origin can connect
+  to it directly with a made-up `CF-Connecting-IP` and pick their own client IP.
+- With the setting on, each client has its own wrong-password limit, so the `/admin` password is no
+  longer protected by one shared limit for everyone: many addresses (a botnet) can try many
+  passwords. Use a long random password.

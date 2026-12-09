@@ -21,9 +21,14 @@ Turned on by `WANDERER_TRUSTED_PROXIES` (unset = upstream behaviour). Details:
   `X-Forwarded-For` entry that is not a trusted proxy; any other connection keeps its own address.
 - `WandererAppWeb.Fork.ForwardedClientIp`, the first plug in the endpoint, sets `conn.remote_ip` to it.
   So the `/admin` wrong-password limit counts per real client, and audit logs record the client's IP.
-- **Security:** upstream's per-IP request rate limits (`PhoenixDDoS`) also count per client instead of
-  per proxy. Listing a range that clients can reach Wanderer from directly would let them choose their
-  own address; the docs say to list only the proxies.
+- `WandererAppWeb.Fork.AdminAccess` counts wrong passwords per IPv6 /64 instead of per IPv6 address
+  (a user can usually change address inside their /64).
+- **Security:**
+  - upstream's per-IP request rate limits (`PhoenixDDoS`) also count per client instead of per proxy;
+  - the `/admin` wrong-password limit is per client, no longer one shared limit, so many addresses
+    can try many passwords: use a long random password;
+  - listing a range that clients can reach Wanderer from directly, or a proxy that can be reached
+    without going through Cloudflare, lets clients choose their own address; the docs say so.
 - Upstream files touched: `lib/wanderer_app_web/endpoint.ex` (one line: the plug),
   `config/runtime.exs` (a 10-line block that reads and checks the setting, next to
   `WANDERER_ADMIN_CHARACTER_IDS`, and one config line), `lib/wanderer_app/env.ex` (one line: accessor).
