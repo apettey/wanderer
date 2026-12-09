@@ -12,9 +12,8 @@ defmodule WandererAppWeb.Fork.AdminAccess do
     `WANDERER_ADMIN_PASSWORD`; when those match, the session is signed in as
     the account owning the first listed admin character that has logged in
     before (a database lookup, no ESI needed), because the admin pages need
-    a signed-in user. That session is marked, and
-    `WandererAppWeb.Fork.AdminFallbackSession` signs it out again once ESI is
-    back or after an hour. Without `WANDERER_ADMIN_PASSWORD` there is no
+    a signed-in user. `WandererAppWeb.Fork.AdminFallbackSession` keeps that
+    session to the admin pages, for an hour, while ESI is down. Without `WANDERER_ADMIN_PASSWORD` there is no
     fallback.
 
   Wrong passwords are audited and limited to 10 per client IP per 15
@@ -32,12 +31,8 @@ defmodule WandererAppWeb.Fork.AdminAccess do
   alias WandererApp.Env
   alias WandererApp.Fork.{Admins, EsiHealth}
 
-  @session_key :fork_admin_fallback_at
   @max_failures 10
   @failure_window_ms :timer.minutes(15)
-
-  @doc "Session key holding the unix time of a password-fallback sign-in."
-  def session_key, do: @session_key
 
   @impl true
   def init(opts), do: opts
@@ -126,10 +121,7 @@ defmodule WandererAppWeb.Fork.AdminAccess do
           user_agent: RequestContext.get_user_agent(conn)
         })
 
-        conn
-        |> configure_session(renew: true)
-        |> put_session(:user_id, user.id)
-        |> put_session(@session_key, System.system_time(:second))
+        WandererAppWeb.Fork.AdminFallbackSession.grant(conn, user.id)
 
       {:error, :no_admin_character} ->
         conn

@@ -514,6 +514,7 @@ defmodule WandererAppWeb.Router do
 
     live_session :admin,
       on_mount: [
+        {WandererAppWeb.Fork.AdminFallbackSession, :check},
         {WandererAppWeb.UserAuth, :ensure_authenticated},
         {WandererAppWeb.UserAuth, :ensure_admin},
         WandererAppWeb.Nav
@@ -528,6 +529,7 @@ defmodule WandererAppWeb.Router do
 
     error_tracker_dashboard("/errors",
       on_mount: [
+        {WandererAppWeb.Fork.AdminFallbackSession, :check},
         {WandererAppWeb.UserAuth, :ensure_authenticated},
         {WandererAppWeb.UserAuth, :ensure_admin}
       ]
@@ -545,6 +547,7 @@ defmodule WandererAppWeb.Router do
 
     live_session :authenticated,
       on_mount: [
+        {WandererAppWeb.Fork.AdminFallbackSession, :check},
         {WandererAppWeb.UserAuth, :ensure_authenticated},
         WandererAppWeb.Nav
       ] do

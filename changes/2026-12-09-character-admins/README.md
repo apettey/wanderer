@@ -23,8 +23,10 @@ Turned on by `WANDERER_ADMIN_CHARACTER_IDS` (unset = upstream behaviour). Detail
   up; while it is down, signed-in admins pass and anyone else needs the password, which signs the
   browser in as the account of the first listed character known to Wanderer (logged and audited;
   wrong passwords audited and limited to 10 per IP per 15 minutes).
-- `WandererAppWeb.Fork.AdminFallbackSession` (`:browser` pipeline) ends those sessions on any page
-  outside `/admin`, once ESI is back, or after an hour.
+- `WandererAppWeb.Fork.AdminFallbackSession` keeps those sessions to the admin pages: the cookie holds
+  a grant the server keeps for an hour (expired, revoked on restart, or once ESI is back); as a plug
+  in the `:browser` pipeline it ends the session outside `/admin`, and as the first `on_mount` hook of
+  the authenticated live sessions it refuses LiveView mounts of other views.
 - **Security:**
   - with the variable set and ESI up, `/admin` no longer asks for the password on top of the admin
     check; only owners of the listed characters get in;
@@ -33,5 +35,6 @@ Turned on by `WANDERER_ADMIN_CHARACTER_IDS` (unset = upstream behaviour). Detail
   - a listed character that is sold or transferred makes its new owner an admin: remove the ID first.
 - Upstream files touched (one-line calls into the fork modules): `config/runtime.exs`,
   `lib/wanderer_app/env.ex`, `lib/wanderer_app/application.ex` (starts `EsiHealth`),
-  `lib/wanderer_app_web/router.ex` (`:admin_bauth` and `:browser` pipelines), `controllers/plugs/set_user.ex`,
+  `lib/wanderer_app_web/router.ex` (`:admin_bauth` and `:browser` pipelines, one `on_mount` line in the
+  `:admin`, `:authenticated` and admin error-tracker live sessions), `controllers/plugs/set_user.ex`,
   `controllers/user_auth.ex`, `controllers/plugs/check_json_api_auth.ex` (role check).
