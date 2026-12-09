@@ -167,6 +167,11 @@ defmodule WandererAppWeb.Fork.AdminAccessTest do
   end
 
   describe "AdminFallbackSession" do
+    defp fallback_session,
+      do: %{user_id: "u1", fork_admin_fallback_at: System.system_time(:second)}
+
+    defp at(conn, path), do: %{conn | request_path: path}
+
     test "expired?/3" do
       assert AdminFallbackSession.expired?(1_000, 1_010, true)
       refute AdminFallbackSession.expired?(1_000, 1_010, false)
@@ -174,23 +179,37 @@ defmodule WandererAppWeb.Fork.AdminAccessTest do
       assert AdminFallbackSession.expired?("garbage", 1_010, false)
     end
 
+    test "admin_path?/1" do
+      assert AdminFallbackSession.admin_path?("/admin")
+      assert AdminFallbackSession.admin_path?("/admin/errors")
+      refute AdminFallbackSession.admin_path?("/administrator")
+      refute AdminFallbackSession.admin_path?("/characters")
+    end
+
     test "signs a fallback session out once ESI is back" do
       put_env(fork_esi_available: true)
-      session = %{user_id: "u1", fork_admin_fallback_at: System.system_time(:second)}
-      conn = request(session) |> AdminFallbackSession.call([])
+      conn = request(fallback_session()) |> at("/admin") |> AdminFallbackSession.call([])
       assert Plug.Conn.get_session(conn, :user_id) == nil
     end
 
-    test "keeps a fresh fallback session while ESI is down" do
+    test "keeps a fresh fallback session on /admin while ESI is down" do
       put_env(fork_esi_available: false)
-      session = %{user_id: "u1", fork_admin_fallback_at: System.system_time(:second)}
-      conn = request(session) |> AdminFallbackSession.call([])
+      conn = request(fallback_session()) |> at("/admin/maps") |> AdminFallbackSession.call([])
       assert Plug.Conn.get_session(conn, :user_id) == "u1"
+    end
+
+    for path <- ["/characters", "/auth/eve", "/auth/eve/callback", "/", "/maps"] do
+      test "ends a fallback session outside /admin (#{path}), even while ESI is down" do
+        put_env(fork_esi_available: false)
+        conn = request(fallback_session()) |> at(unquote(path)) |> AdminFallbackSession.call([])
+        assert Plug.Conn.get_session(conn, :user_id) == nil
+        assert Plug.Conn.get_session(conn, :fork_admin_fallback_at) == nil
+      end
     end
 
     test "leaves normal sessions alone" do
       put_env(fork_esi_available: true)
-      conn = request(%{user_id: "u1"}) |> AdminFallbackSession.call([])
+      conn = request(%{user_id: "u1"}) |> at("/characters") |> AdminFallbackSession.call([])
       assert Plug.Conn.get_session(conn, :user_id) == "u1"
     end
   end
