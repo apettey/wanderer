@@ -1,0 +1,30 @@
+# Admins by EVE character, password fallback while ESI is down
+
+**Date:** 2026-12-09
+
+## Description
+
+`/admin` no longer needs a shared username and password: owners of the EVE characters listed in
+`WANDERER_ADMIN_CHARACTER_IDS` are admins after signing in with EVE SSO. While ESI is down (so nobody
+can sign in), `/admin` falls back to `WANDERER_ADMIN_USERNAME` / `WANDERER_ADMIN_PASSWORD`.
+
+## Settings
+
+Turned on by `WANDERER_ADMIN_CHARACTER_IDS` (unset = upstream behaviour). Details:
+[docs/fork/CONFIGURATION.md](../../docs/fork/CONFIGURATION.md#admin-access).
+
+## Change
+
+- `WandererApp.Fork.Admins` decides admin: user hash in `WANDERER_ADMINS` (upstream) or a linked,
+  non-deleted character in `WANDERER_ADMIN_CHARACTER_IDS`; neither set = everyone (upstream default).
+- `WandererApp.Fork.EsiHealth` follows upstream's server-status broadcasts: ESI is down on the
+  offline placeholder, daily downtime, or no status for 5 minutes.
+- `WandererAppWeb.Fork.AdminAccess` replaces `admin_basic_auth` on `/admin`: no password while ESI is
+  up; while it is down, signed-in admins pass and anyone else needs the password, which signs the
+  browser in as the account of the first listed character known to Wanderer (logged and audited).
+- **Security:** with the variable set and ESI up, `/admin` no longer asks for the password on top of
+  the admin check; only owners of the listed characters get in.
+- Upstream files touched (one-line calls into the fork modules): `config/runtime.exs`,
+  `lib/wanderer_app/env.ex`, `lib/wanderer_app/application.ex` (starts `EsiHealth`),
+  `lib/wanderer_app_web/router.ex` (`:admin_bauth` pipeline), `controllers/plugs/set_user.ex`,
+  `controllers/user_auth.ex`, `controllers/plugs/check_json_api_auth.ex` (role check).

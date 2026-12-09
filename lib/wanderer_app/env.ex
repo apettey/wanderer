@@ -38,6 +38,7 @@ defmodule WandererApp.Env do
   def wanderer_kills_service_enabled?(), do: get_key(:wanderer_kills_service_enabled, false)
   def wallet_tracking_enabled?(), do: get_key(:wallet_tracking_enabled, false)
   def admins(), do: get_key(:admins, [])
+  def admin_character_ids(), do: get_key(:admin_character_ids, [])
   def admin_username(), do: get_key(:admin_username)
   def admin_password(), do: get_key(:admin_password)
   def corp_wallet(), do: get_key(:corp_wallet, "")

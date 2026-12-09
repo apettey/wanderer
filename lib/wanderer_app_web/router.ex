@@ -87,7 +87,8 @@ defmodule WandererAppWeb.Router do
   ]
 
   pipeline :admin_bauth do
-    plug :admin_basic_auth
+    # Fork: EVE character admins, with a password fallback while ESI is down
+    plug WandererAppWeb.Fork.AdminAccess
   end
 
   pipeline :browser do

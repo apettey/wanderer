@@ -17,16 +17,7 @@ defmodule WandererAppWeb.Plugs.SetUser do
         |> assign(:current_user_role, :none)
 
       user ->
-        admins = WandererApp.Env.admins()
-
-        user_role =
-          case Enum.empty?(admins) or user.hash in admins do
-            true ->
-              :admin
-
-            _ ->
-              :user
-          end
+        user_role = WandererApp.Fork.Admins.role(user)
 
         conn
         |> assign(:current_user, user)

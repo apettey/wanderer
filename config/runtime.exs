@@ -152,6 +152,13 @@ admins =
     admins -> admins |> String.split(",")
   end
 
+# EVE character IDs whose owners are Wanderer admins (comma-separated).
+admin_character_ids =
+  System.get_env("WANDERER_ADMIN_CHARACTER_IDS", "")
+  |> String.split(",", trim: true)
+  |> Enum.map(&String.trim/1)
+  |> Enum.reject(&(&1 == ""))
+
 restrict_maps_creation =
   config_dir
   |> get_var_from_path_or_env("WANDERER_RESTRICT_MAPS_CREATION", "false")
@@ -178,6 +185,7 @@ config :wanderer_app,
   admin_username: System.get_env("WANDERER_ADMIN_USERNAME", "admin"),
   admin_password: System.get_env("WANDERER_ADMIN_PASSWORD"),
   admins: admins,
+  admin_character_ids: admin_character_ids,
   base_metrics_only:
     System.get_env("WANDERER_BASE_METRICS_ONLY", "false") |> String.to_existing_atom(),
   corp_id: System.get_env("WANDERER_CORP_ID", "-1") |> String.to_integer(),
