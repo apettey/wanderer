@@ -8,8 +8,11 @@ defmodule WandererApp.Fork.Admins do
     * one of their linked EVE characters has its character ID listed in
       `WANDERER_ADMIN_CHARACTER_IDS`.
 
-  Because characters can only be linked to a user by logging in through
-  EVE SSO, listing a character ID is enough to prove ownership.
+  Characters are only linked to a user by logging in through EVE SSO, so
+  nobody else can claim a listed character. But the character ID does not
+  change when a character is sold or transferred: the new owner gets admin as
+  soon as they log in to Wanderer with it. Remove an ID before transferring
+  that character.
 
   When neither list is configured, every logged-in user is an admin. This
   keeps the upstream default for single-user installs.
