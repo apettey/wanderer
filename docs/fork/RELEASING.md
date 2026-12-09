@@ -25,8 +25,9 @@ Decided per merged PR by [.github/scripts/next-version.sh](../../.github/scripts
 
 1. A `semver:*` label on the PR wins: `semver:major`, `semver:minor`, `semver:patch`, or `semver:skip`
    (no release). With several, `skip` beats everything, otherwise the biggest bump.
-2. Otherwise, a PR that only touches docs (`docs/`, `changes/`, `.claude/`, `*.md` outside `priv/`,
-   incl. `AGENTS.md` and `CHANGELOG.md`) is **skipped**: no tag, no image.
+2. Otherwise, a PR that only touches docs (`docs/`, `changes/`, `.claude/`, `*.md` incl.
+   `AGENTS.md`) is **skipped**: no tag, no image. Markdown that ships in the image is not docs:
+   `priv/**` (blog posts) and `CHANGELOG.md` (the /changelog page).
 3. Anything else, including pushes to `main` without a PR, is a **patch**. Label new features
    `semver:minor`.
 
