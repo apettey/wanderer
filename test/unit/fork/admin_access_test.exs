@@ -209,6 +209,14 @@ defmodule WandererAppWeb.Fork.AdminAccessTest do
       refute AdminFallbackSession.allowed?(nil, "u1", false)
     end
 
+    test "a new grant revokes the browser's previous one" do
+      first = fallback_session()
+      conn = request(first) |> AdminFallbackSession.grant("u1")
+      second = Plug.Conn.get_session(conn, AdminFallbackSession.session_key())
+      refute AdminFallbackSession.allowed?(first["fork_admin_fallback"], "u1", false)
+      assert AdminFallbackSession.allowed?(second, "u1", false)
+    end
+
     test "keeps a valid fallback session on /admin while ESI is down" do
       put_env(fork_esi_available: false)
       conn = request(fallback_session()) |> at("/admin/maps") |> AdminFallbackSession.call([])
