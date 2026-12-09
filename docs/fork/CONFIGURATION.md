@@ -43,10 +43,15 @@ password is not offered. Admins who were already signed in keep working.
 ### What the password fallback gives
 
 The password signs the browser in as the admin character's owner, because Wanderer's admin pages need a
-signed-in user, but **only for `/admin`**: opening any other page (maps, `/characters`, EVE SSO) ends
-the session at once. Otherwise it could link another character to the admin account, which would then
-keep admin through EVE SSO. The session also ends once ESI is back, or an hour after the sign-in,
-whichever comes first (a LiveView page that is already open keeps its connection until it reconnects).
+signed-in user, but **only for the admin pages**: opening any other page (maps, `/characters`, EVE SSO,
+including the corp-wallet "Authorize" button on `/admin`) ends the session at once, and LiveView
+connections to other pages are refused. Otherwise the session could link another character to the
+admin account, which would then keep admin through EVE SSO.
+
+The session holds a one-time grant that the server keeps for an hour
+([lib/wanderer_app_web/fork/admin_fallback_session.ex](../../lib/wanderer_app_web/fork/admin_fallback_session.ex)).
+It stops working once ESI is back, after the hour, or when Wanderer restarts, even in a saved copy of
+the cookie, and even for an admin page that is still open (its next reconnect is refused).
 
 - Every fallback sign-in is logged as a warning and a security-audit `auth_success` event, and every
   wrong password as an `auth_failure` event, with `auth_method: "admin_password_fallback"`.
