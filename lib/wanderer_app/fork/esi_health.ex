@@ -11,6 +11,8 @@ defmodule WandererApp.Fork.EsiHealth do
 
   use GenServer
 
+  require Logger
+
   # The tracker refreshes every minute and only reports a failure after a few
   # retries, so a status older than this means ESI has stopped answering.
   @stale_after_ms :timer.minutes(5)
@@ -23,12 +25,20 @@ defmodule WandererApp.Fork.EsiHealth do
   @doc """
   True when ESI is reachable. If the process is not running (for example in
   tests), ESI is treated as available so the normal EVE SSO path is used.
+  Tests can force the answer with
+  `Application.put_env(:wanderer_app, :fork_esi_available, true | false)`.
   """
   @spec available?() :: boolean()
   def available? do
-    case Process.whereis(__MODULE__) do
-      nil -> true
-      pid -> GenServer.call(pid, :available?)
+    case Application.get_env(:wanderer_app, :fork_esi_available) do
+      forced when is_boolean(forced) ->
+        forced
+
+      _ ->
+        case Process.whereis(__MODULE__) do
+          nil -> true
+          pid -> GenServer.call(pid, :available?)
+        end
     end
   catch
     :exit, _ -> false
@@ -37,15 +47,19 @@ defmodule WandererApp.Fork.EsiHealth do
   @impl true
   def init(_opts) do
     Phoenix.PubSub.subscribe(WandererApp.PubSub, "server_status")
-    {:ok, %{status: :unknown, updated_at: now(), started_at: now()}}
+    {:ok, %{status: :unknown, updated_at: now(), started_at: now(), warned_stale: false}}
   end
 
   @impl true
-  def handle_call(:available?, _from, state), do: {:reply, available?(state, now()), state}
+  def handle_call(:available?, _from, state) do
+    now = now()
+    available = available?(state, now)
+    {:reply, available, maybe_warn_stale(state, available, now)}
+  end
 
   @impl true
   def handle_info({:server_status, status}, state),
-    do: {:noreply, %{state | status: classify(status), updated_at: now()}}
+    do: {:noreply, %{state | status: classify(status), updated_at: now(), warned_stale: false}}
 
   def handle_info(_message, state), do: {:noreply, state}
 
@@ -64,6 +78,21 @@ defmodule WandererApp.Fork.EsiHealth do
   def classify(%{server_version: version}) when version in @offline_versions, do: :down
   def classify(%{server_version: version}) when is_binary(version), do: :up
   def classify(_status), do: :down
+
+  # "No status for 5 minutes" can also mean upstream's ServerStatusTracker has
+  # stopped (it is not restarted), which would leave the password fallback on:
+  # say so once, so an operator can tell it from a real ESI outage.
+  defp maybe_warn_stale(%{status: status, warned_stale: false} = state, false, _now)
+       when status in [:up, :unknown] do
+    Logger.warning(
+      "#{inspect(__MODULE__)}: no ESI server status for over 5 minutes; treating ESI as down " <>
+        "(admin password fallback is on). If ESI is up, check WandererApp.Server.ServerStatusTracker."
+    )
+
+    %{state | warned_stale: true}
+  end
+
+  defp maybe_warn_stale(state, _available, _now), do: state
 
   defp now, do: System.monotonic_time(:millisecond)
 end

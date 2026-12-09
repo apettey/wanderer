@@ -94,6 +94,7 @@ defmodule WandererAppWeb.Router do
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
+    plug WandererAppWeb.Fork.AdminFallbackSession
     plug :fetch_live_flash
     plug :put_root_layout, html: {WandererAppWeb.Layouts, :root}
     plug :protect_from_forgery

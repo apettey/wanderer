@@ -12,7 +12,14 @@ defmodule WandererAppWeb.Fork.AdminAccess do
     `WANDERER_ADMIN_PASSWORD`; when those match, the session is signed in as
     the account owning the first listed admin character that has logged in
     before (a database lookup, no ESI needed), because the admin pages need
-    a signed-in user. Without `WANDERER_ADMIN_PASSWORD` there is no fallback.
+    a signed-in user. That session is marked, and
+    `WandererAppWeb.Fork.AdminFallbackSession` signs it out again once ESI is
+    back or after an hour. Without `WANDERER_ADMIN_PASSWORD` there is no
+    fallback.
+
+  Wrong passwords are audited and limited to 10 per client IP per 15
+  minutes. Behind a reverse proxy that does not pass the client IP on, all
+  clients share one counter.
   """
 
   @behaviour Plug
@@ -21,8 +28,16 @@ defmodule WandererAppWeb.Fork.AdminAccess do
 
   require Logger
 
+  alias WandererApp.Audit.RequestContext
   alias WandererApp.Env
   alias WandererApp.Fork.{Admins, EsiHealth}
+
+  @session_key :fork_admin_fallback_at
+  @max_failures 10
+  @failure_window_ms :timer.minutes(15)
+
+  @doc "Session key holding the unix time of a password-fallback sign-in."
+  def session_key, do: @session_key
 
   @impl true
   def init(opts), do: opts
@@ -61,36 +76,60 @@ defmodule WandererAppWeb.Fork.AdminAccess do
   end
 
   defp password_fallback(conn) do
-    conn =
-      Plug.BasicAuth.basic_auth(conn,
-        username: Env.admin_username(),
-        password: Env.admin_password(),
-        realm: "Wanderer admin (ESI unavailable)"
-      )
+    ip = RequestContext.get_ip_address(conn)
 
-    if conn.halted do
+    if failures(ip) >= @max_failures do
       conn
+      |> put_resp_content_type("text/plain")
+      |> send_resp(429, "Too many wrong admin passwords. Try again in 15 minutes.")
+      |> halt()
     else
-      sign_in_fallback_admin(conn)
+      checked =
+        Plug.BasicAuth.basic_auth(conn,
+          username: Env.admin_username(),
+          password: Env.admin_password(),
+          realm: "Wanderer admin (ESI unavailable)"
+        )
+
+      cond do
+        not checked.halted ->
+          sign_in_fallback_admin(checked, ip)
+
+        get_req_header(conn, "authorization") != [] ->
+          # Credentials were sent and were wrong (no header = the first prompt)
+          record_failure(ip)
+
+          WandererApp.SecurityAudit.log_auth_event(:auth_failure, nil, %{
+            auth_method: "admin_password_fallback",
+            ip_address: ip,
+            user_agent: RequestContext.get_user_agent(conn)
+          })
+
+          checked
+
+        true ->
+          checked
+      end
     end
   end
 
-  defp sign_in_fallback_admin(conn) do
+  defp sign_in_fallback_admin(conn, ip) do
     case Admins.fallback_admin_user() do
       {:ok, user} ->
         Logger.warning(
-          "Admin password fallback used while ESI is unavailable; signed in as user #{user.id}"
+          "Admin password fallback used while ESI is unavailable; signed in as user #{user.id} from #{ip}"
         )
 
         WandererApp.SecurityAudit.log_auth_event(:auth_success, user.id, %{
           auth_method: "admin_password_fallback",
-          ip_address: conn.remote_ip |> :inet.ntoa() |> to_string(),
-          user_agent: conn |> get_req_header("user-agent") |> List.first()
+          ip_address: ip,
+          user_agent: RequestContext.get_user_agent(conn)
         })
 
         conn
         |> configure_session(renew: true)
         |> put_session(:user_id, user.id)
+        |> put_session(@session_key, System.system_time(:second))
 
       {:error, :no_admin_character} ->
         conn
@@ -103,4 +142,18 @@ defmodule WandererAppWeb.Fork.AdminAccess do
         |> halt()
     end
   end
+
+  defp failure_key(ip), do: "fork_admin_fallback_failures:#{ip}"
+
+  defp failures(ip) do
+    case WandererApp.Cache.lookup(failure_key(ip), 0) do
+      {:ok, count} when is_integer(count) -> count
+      _ -> 0
+    end
+  end
+
+  # Nebulex sets the TTL only when incr creates the key, so the window starts at
+  # the first failure and later failures don't extend it.
+  defp record_failure(ip),
+    do: WandererApp.Cache.incr(failure_key(ip), 1, ttl: @failure_window_ms)
 end
