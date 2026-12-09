@@ -13,16 +13,7 @@ defmodule WandererAppWeb.UserAuth do
     case session do
       %{"user_id" => user_id} ->
         user = User.by_id!(user_id) |> Ash.load!(:characters)
-        admins = WandererApp.Env.admins()
-
-        user_role =
-          case Enum.empty?(admins) or user.hash in admins do
-            true ->
-              :admin
-
-            _ ->
-              :user
-          end
+        user_role = WandererApp.Fork.Admins.role(user)
 
         new_socket =
           socket
