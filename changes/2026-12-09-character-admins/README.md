@@ -23,13 +23,13 @@ Turned on by `WANDERER_ADMIN_CHARACTER_IDS` (unset = upstream behaviour). Detail
   up; while it is down, signed-in admins pass and anyone else needs the password, which signs the
   browser in as the account of the first listed character known to Wanderer (logged and audited;
   wrong passwords audited and limited to 10 per IP per 15 minutes).
-- `WandererAppWeb.Fork.AdminFallbackSession` (`:browser` pipeline) ends those sessions once ESI is
-  back, or after an hour.
+- `WandererAppWeb.Fork.AdminFallbackSession` (`:browser` pipeline) ends those sessions on any page
+  outside `/admin`, once ESI is back, or after an hour.
 - **Security:**
   - with the variable set and ESI up, `/admin` no longer asks for the password on top of the admin
     check; only owners of the listed characters get in;
-  - while ESI is down, the password gives the **whole account** of the admin character's owner, not
-    only `/admin` as upstream's password did (for at most an hour);
+  - while ESI is down, the password signs in as the admin character's owner, limited to `/admin`
+    (any other page ends the session, so no character can be linked to that account) and to an hour;
   - a listed character that is sold or transferred makes its new owner an admin: remove the ID first.
 - Upstream files touched (one-line calls into the fork modules): `config/runtime.exs`,
   `lib/wanderer_app/env.ex`, `lib/wanderer_app/application.ex` (starts `EsiHealth`),

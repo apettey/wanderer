@@ -24,7 +24,7 @@ How `/admin` is guarded ([lib/wanderer_app_web/fork/admin_access.ex](../../lib/w
 | set | down | A user already signed in as an admin goes straight in. Anyone else gets the password prompt; the right username/password signs the browser in as the account owning the first listed character that has signed in to Wanderer before. Without `WANDERER_ADMIN_PASSWORD` there is no fallback |
 
 **Selling or transferring a listed character:** its ID stays the same, so its new owner becomes an
-admin as soon as they log in to Wanderer with it. Remove the ID first.
+admin as soon as they log in to Wanderer with it. Remove the ID first (a restart applies the change).
 
 ### When ESI counts as down
 
@@ -42,16 +42,18 @@ password is not offered. Admins who were already signed in keep working.
 
 ### What the password fallback gives
 
-The password signs the browser in as the **whole account** of the admin character's owner (their maps,
-access lists and characters, not only `/admin`), because Wanderer's admin pages need a signed-in user.
-That session ends on the next page load once ESI is back, or an hour after the sign-in, whichever comes
-first (a LiveView page that is already open keeps its connection until it reconnects).
+The password signs the browser in as the admin character's owner, because Wanderer's admin pages need a
+signed-in user, but **only for `/admin`**: opening any other page (maps, `/characters`, EVE SSO) ends
+the session at once. Otherwise it could link another character to the admin account, which would then
+keep admin through EVE SSO. The session also ends once ESI is back, or an hour after the sign-in,
+whichever comes first (a LiveView page that is already open keeps its connection until it reconnects).
 
 - Every fallback sign-in is logged as a warning and a security-audit `auth_success` event, and every
   wrong password as an `auth_failure` event, with `auth_method: "admin_password_fallback"`.
 - After 10 wrong passwords from one client IP in 15 minutes, `/admin` answers 429 for the rest of
   that window. Wanderer sees the address of the proxy in front of it, so behind a proxy all clients
-  share one counter.
+  share one counter: anyone can then lock the fallback for everyone for 15 minutes by sending 10 wrong
+  passwords. An admin who was already signed in before ESI went down is not affected.
 - The fallback window is predictable (daily downtime), so use a long random password.
 
 Finding a character ID: it is the number in the character's zKillboard or EVE Who URL, e.g.
