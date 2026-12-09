@@ -39,6 +39,8 @@ defmodule WandererAppWeb.Fork.AdminFallbackSession do
 
   @doc "Signs `conn` in as `user_id` through the fallback (session renewed)."
   def grant(conn, user_id) do
+    # A new password entry replaces this browser's previous grant
+    revoke(get_session(conn, @session_key))
     token = 32 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
     :ok = WandererApp.Cache.insert(cache_key(token), user_id, ttl: @max_age_ms)
 
