@@ -60,6 +60,9 @@ the cookie, and even for an admin page that is still open (its next reconnect is
   share one counter: anyone can then lock the fallback for everyone for 15 minutes by sending 10 wrong
   passwords. An admin who was already signed in before ESI went down is not affected.
 - The fallback window is predictable (daily downtime), so use a long random password.
+- Grants and the wrong-password counter are kept in each node's memory. Run one node (as we do) or
+  use sticky sessions: on another node a fallback session simply ends, and with N nodes the
+  wrong-password limit is 10 per node.
 
 Finding a character ID: it is the number in the character's zKillboard or EVE Who URL, e.g.
 `https://zkillboard.com/character/95465499/`.
