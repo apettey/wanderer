@@ -10,7 +10,8 @@ defmodule WandererAppWeb.Fork.AdminAccessTest do
     :admin_character_ids,
     :admin_username,
     :admin_password,
-    :fork_esi_available
+    :fork_esi_available,
+    :trusted_proxies
   ]
 
   setup do
@@ -130,6 +131,31 @@ defmodule WandererAppWeb.Fork.AdminAccessTest do
 
       for _ <- 1..10, do: assert(attempt.({"admin", "wrong"}).status == 401)
       assert attempt.({"admin", "secret"}).status == 429
+    end
+
+    test "behind a trusted proxy, one client's wrong passwords don't lock out another" do
+      user = admin_user("1899648001")
+      {:ok, cidrs} = WandererApp.Fork.TrustedProxies.parse("10.10.0.0/16")
+      put_env(trusted_proxies: cidrs)
+      proxy = {10, 10, 1, 1}
+
+      attempt = fn client, auth ->
+        request(%{}, auth)
+        |> Map.put(:remote_ip, proxy)
+        |> Plug.Conn.put_req_header("x-forwarded-for", client)
+        |> WandererAppWeb.Fork.ForwardedClientIp.call([])
+        |> call()
+      end
+
+      attacker = "203.0.113.#{:rand.uniform(250)}"
+      admin = "198.51.100.#{:rand.uniform(250)}"
+
+      for _ <- 1..10, do: assert(attempt.(attacker, {"admin", "wrong"}).status == 401)
+      assert attempt.(attacker, {"admin", "secret"}).status == 429
+
+      conn = attempt.(admin, {"admin", "secret"})
+      refute conn.halted
+      assert Plug.Conn.get_session(conn, :user_id) == user.id
     end
 
     test "the first prompt (no credentials sent) is not counted as a failure" do

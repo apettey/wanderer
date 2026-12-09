@@ -163,6 +163,16 @@ if Enum.any?(admin_character_ids, &(not String.match?(&1, ~r/^\d+$/))) do
   raise "WANDERER_ADMIN_CHARACTER_IDS must be EVE character IDs (numbers), comma-separated"
 end
 
+# Reverse proxies (IPs/CIDRs) whose X-Forwarded-For gives the client's IP.
+trusted_proxies =
+  case WandererApp.Fork.TrustedProxies.parse(System.get_env("WANDERER_TRUSTED_PROXIES")) do
+    {:ok, cidrs} ->
+      cidrs
+
+    {:error, entry} ->
+      raise "WANDERER_TRUSTED_PROXIES: #{inspect(entry)} is not an IP address or CIDR range"
+  end
+
 restrict_maps_creation =
   config_dir
   |> get_var_from_path_or_env("WANDERER_RESTRICT_MAPS_CREATION", "false")
@@ -190,6 +200,7 @@ config :wanderer_app,
   admin_password: System.get_env("WANDERER_ADMIN_PASSWORD"),
   admins: admins,
   admin_character_ids: admin_character_ids,
+  trusted_proxies: trusted_proxies,
   base_metrics_only:
     System.get_env("WANDERER_BASE_METRICS_ONLY", "false") |> String.to_existing_atom(),
   corp_id: System.get_env("WANDERER_CORP_ID", "-1") |> String.to_integer(),

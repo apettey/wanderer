@@ -17,8 +17,8 @@ defmodule WandererAppWeb.Fork.AdminAccess do
     fallback.
 
   Wrong passwords are audited and limited to 10 per client IP per 15
-  minutes. Behind a reverse proxy that does not pass the client IP on, all
-  clients share one counter.
+  minutes. Behind a reverse proxy, set `WANDERER_TRUSTED_PROXIES`
+  (`WandererAppWeb.Fork.ForwardedClientIp`), or all clients share one counter.
   """
 
   @behaviour Plug
