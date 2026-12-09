@@ -7,7 +7,7 @@ Environment variables the fork adds or changes, on top of upstream Wanderer's (s
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `WANDERER_ADMIN_CHARACTER_IDS` | unset | Comma-separated EVE character IDs (e.g. `95465499,2112345678`). A user who owns one of these characters (signed in with EVE SSO) is a Wanderer admin. Spaces are ignored. |
+| `WANDERER_ADMIN_CHARACTER_IDS` | unset | Comma-separated EVE character IDs (e.g. `95465499,2112345678`). A user who owns one of these characters (signed in with EVE SSO) is a Wanderer admin. Spaces are ignored; anything that is not a number stops the app at boot. |
 | `WANDERER_ADMINS` | unset | Upstream: comma-separated user hashes (the `CharacterOwnerHash` of the first character the user signed in with). Still works next to `WANDERER_ADMIN_CHARACTER_IDS`: a user listed in either is an admin. |
 | `WANDERER_ADMIN_USERNAME` | `admin` | Upstream. Username for the `/admin` password. |
 | `WANDERER_ADMIN_PASSWORD` | unset | Upstream. Password for `/admin`. With `WANDERER_ADMIN_CHARACTER_IDS` set, it is only asked for while ESI is down (see below). |
@@ -23,11 +23,36 @@ How `/admin` is guarded ([lib/wanderer_app_web/fork/admin_access.ex](../../lib/w
 | set | available | No password. Sign in with EVE SSO; the user must own a listed character |
 | set | down | A user already signed in as an admin goes straight in. Anyone else gets the password prompt; the right username/password signs the browser in as the account owning the first listed character that has signed in to Wanderer before. Without `WANDERER_ADMIN_PASSWORD` there is no fallback |
 
-ESI counts as down when upstream's server-status check (`/status`, every minute) fails, during EVE's
-daily downtime (10:58–11:02 UTC), or when no status has arrived for 5 minutes
-([lib/wanderer_app/fork/esi_health.ex](../../lib/wanderer_app/fork/esi_health.ex)). Every fallback
-sign-in is logged as a warning and a security-audit `auth_success` event with
-`auth_method: "admin_password_fallback"`.
+**Selling or transferring a listed character:** its ID stays the same, so its new owner becomes an
+admin as soon as they log in to Wanderer with it. Remove the ID first.
+
+### When ESI counts as down
+
+Upstream's server-status check asks ESI's `/status` every minute
+([lib/wanderer_app/fork/esi_health.ex](../../lib/wanderer_app/fork/esi_health.ex) listens to it). ESI
+counts as down:
+
+- after a few minutes of failed checks (the check retries before it reports a failure), or when no
+  status has arrived for 5 minutes (logged once as a warning: it can also mean the status check
+  itself has stopped);
+- during EVE's daily downtime, 10:58–11:02 UTC.
+
+An EVE SSO outage while `/status` still answers is **not** detected: then nobody can sign in and the
+password is not offered. Admins who were already signed in keep working.
+
+### What the password fallback gives
+
+The password signs the browser in as the **whole account** of the admin character's owner (their maps,
+access lists and characters, not only `/admin`), because Wanderer's admin pages need a signed-in user.
+That session ends on the next page load once ESI is back, or an hour after the sign-in, whichever comes
+first (a LiveView page that is already open keeps its connection until it reconnects).
+
+- Every fallback sign-in is logged as a warning and a security-audit `auth_success` event, and every
+  wrong password as an `auth_failure` event, with `auth_method: "admin_password_fallback"`.
+- After 10 wrong passwords from one client IP in 15 minutes, `/admin` answers 429 for the rest of
+  that window. Wanderer sees the address of the proxy in front of it, so behind a proxy all clients
+  share one counter.
+- The fallback window is predictable (daily downtime), so use a long random password.
 
 Finding a character ID: it is the number in the character's zKillboard or EVE Who URL, e.g.
 `https://zkillboard.com/character/95465499/`.

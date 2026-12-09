@@ -159,6 +159,10 @@ admin_character_ids =
   |> Enum.map(&String.trim/1)
   |> Enum.reject(&(&1 == ""))
 
+if Enum.any?(admin_character_ids, &(not String.match?(&1, ~r/^\d+$/))) do
+  raise "WANDERER_ADMIN_CHARACTER_IDS must be EVE character IDs (numbers), comma-separated"
+end
+
 restrict_maps_creation =
   config_dir
   |> get_var_from_path_or_env("WANDERER_RESTRICT_MAPS_CREATION", "false")
