@@ -14,10 +14,10 @@ pushed.
 
 | Upstream | What happens |
 | --- | --- |
-| Already in `main` | Nothing. An open "Upstream sync needs a hand" issue is closed. |
+| Already in `main` | Nothing. An open "Upstream sync needs a hand" issue is closed, and so are open sync PRs whose upstream `main` already has (unless a person pushed to them). |
 | Same commit as an open sync PR | Nothing. |
 | Merge conflicts | Nothing is pushed. The issue **Upstream sync needs a hand** (label `sync:conflict`) is opened, or updated if it is open, with the conflicting files and the upstream commit range. A person does that sync by hand (below). |
-| Merges cleanly | Branch `sync/upstream-<date>-<upstream sha>` from `main`: a real merge commit of upstream, then a commit adding `changes/<date>-upstream-sync/README.md` and its row in `changes/README.md`. PR **Sync upstream Wanderer \<date\> (\<sha\>)** listing the upstream commits, labels `sync:upstream` and `semver:patch` (`semver:minor` when upstream's own minor or major version in `mix.exs` goes up). Older open sync PRs are closed as superseded (their branches are kept). |
+| Merges cleanly | Branch `sync/upstream-<date>-<upstream sha>` (`sync/upstream-<date>-2-<sha>` if that exists already) from `main`: a real merge commit of upstream, then a commit adding `changes/<date>-upstream-sync/README.md` and its row in `changes/README.md`. PR **Sync upstream Wanderer \<date\> (\<sha\>)** listing the upstream commits, labels `sync:upstream` and `semver:patch` (`semver:minor` when upstream's own minor or major version in `mix.exs` goes up). Older open sync PRs are closed as superseded (their branches are kept), except ones a person pushed to: those stay open and the new PR says so. |
 
 A clean sync PR then either merges itself or waits for a person:
 
@@ -27,7 +27,8 @@ A clean sync PR then either merges itself or waits for a person:
     upstream's `build.yml` once committed a release to our `main`, see
     [changes/2026-12-09-revert-upstream-auto-release](../../changes/2026-12-09-revert-upstream-auto-release/README.md));
   - upstream changed no file the fork changed too (every file that differs between `main` and the
-    merge base with upstream, so it includes the upstream files listed in the `changes/` entries). Git
+    merge base with upstream, so it includes the upstream files listed in the `changes/` entries;
+    a rename counts as both paths). The generated change-log entry lists these files. Git
     merged these without conflicts, but someone checks the fork's edits still do what they should;
   - `main`'s required status checks (branch protection or a ruleset) include **`Workflows and
     scripts`** and **`Elixir tests`**. With no required checks, auto-merge would merge at once.
@@ -53,7 +54,7 @@ When the issue says the merge conflicts:
 
 ```bash
 git fetch --no-tags upstream main
-git switch -c sync/upstream-$(date -u +%F) origin/main
+git switch -c sync/manual-$(date -u +%F) origin/main
 git merge --no-ff upstream/main        # resolve the conflicts, keep the fork's edits small
 # add changes/<date>-upstream-sync/README.md and its row in changes/README.md
 git push origin HEAD                   # never push upstream's tags
@@ -136,4 +137,7 @@ apettey/wanderer`).
   default. When a held PR adds one, disable it (or delete it in the PR) if the fork shouldn't run it.
 - A schedule stops after 60 days without activity in the repository; GitHub then disables the
   workflow and says so. Re-enable it in the Actions tab.
-- A sync PR is a normal PR: push fixes to its branch if CI fails (then it needs the review loop).
+- A sync PR is a normal PR: push fixes to its branch if CI fails (then it needs the review loop, and
+  turn its auto-merge off until that is done). The next day's sync leaves a PR a person pushed to
+  open; carry the fix over to the newer sync PR, or merge the older one first.
+- Hand syncs use `sync/manual-*` branches, which the workflow never closes.

@@ -71,7 +71,7 @@ issue_number=""
 open_sync_prs=""  # "number branch" lines
 if ! dry; then
   issue_number=$(gh issue list -R "$REPO" --state open --label "$LABEL_CONFLICT" --json number,title \
-    --jq "[.[] | select(.title == \"$ISSUE_TITLE\")][0].number // empty" 2>/dev/null || true)
+    --jq "[.[] | select(.title == \"$ISSUE_TITLE\")][0].number // empty")
   open_sync_prs=$(gh pr list -R "$REPO" --state open --base "$BASE_BRANCH" --limit 50 \
     --json number,headRefName --jq '.[] | select(.headRefName | startswith("sync/upstream-")) | "\(.number) \(.headRefName)"')
 fi
@@ -84,11 +84,48 @@ close_conflict_issue() {  # $1: why
   fi
 }
 
+# Tip of a sync PR's branch, if nobody but this script has pushed to it (its last commit is the
+# generated change-log commit, made by $GIT_NAME); empty otherwise
+untouched_tip() {  # $1: branch
+  local tip
+  git fetch --quiet --no-tags "$REMOTE" "+refs/heads/$1:refs/upstream-sync/pr" 2> /dev/null || return 0
+  tip=$(git rev-parse refs/upstream-sync/pr)
+  case "$(git log -1 --format='%an|%s' "$tip")" in
+    "$GIT_NAME|Change log: upstream sync "*) echo "$tip" ;;
+  esac
+}
+
+# Close open sync PRs that only this script touched and that $1 makes redundant:
+# "all" (a newer sync PR $2 replaces them) or "merged" (main already contains their upstream)
+kept_prs=()
+close_stale_prs() {
+  local num head tip why
+  while read -r num head; do
+    [ -n "${num:-}" ] || continue
+    [ "$num" != "${2:-}" ] || continue
+    tip=$(untouched_tip "$head")
+    if [ -z "$tip" ]; then
+      kept_prs+=("#$num (\`$head\`, changed by a person)")
+      log "left PR #$num open: someone pushed to $head"
+      continue
+    fi
+    if [ "$1" = merged ]; then
+      git merge-base --is-ancestor "$tip^^2" "$base" || continue
+      why="\`$BASE_BRANCH\` already contains this upstream commit."
+    else
+      why="Superseded by #$2, which merges a newer upstream."
+    fi
+    gh pr close "$num" -R "$REPO" --comment "$why The branch \`$head\` is kept." > /dev/null
+    log "closed sync PR #$num"
+  done <<< "$open_sync_prs"
+}
+
 if git merge-base --is-ancestor "$up" "$base"; then
   log "$BASE_BRANCH already contains upstream $up7: nothing to do"
   result result up-to-date
   summary "Upstream sync: \`$BASE_BRANCH\` already contains upstream \`$up7\`. Nothing to do."
   close_conflict_issue "\`$BASE_BRANCH\` now contains upstream \`$up7\`, so this is resolved."
+  if ! dry; then close_stale_prs merged; fi
   finish
   exit 0
 fi
@@ -126,7 +163,9 @@ body_file=$(mktemp "${TMPDIR:-/tmp}/upstream-sync-body.XXXXXX")
 cleanup() { git worktree remove --force "$wt" > /dev/null 2>&1 || true; rm -rf "$wt" "$body_file"; }
 trap cleanup EXIT
 git worktree add --quiet --detach "$wt" "$base"
-g() { git -C "$wt" -c user.name="$GIT_NAME" -c user.email="$GIT_EMAIL" "$@"; }
+g() {
+  GIT_AUTHOR_NAME=$GIT_NAME GIT_AUTHOR_EMAIL=$GIT_EMAIL GIT_COMMITTER_NAME=$GIT_NAME     GIT_COMMITTER_EMAIL=$GIT_EMAIL git -C "$wt" "$@"
+}
 
 if ! g merge --no-ff --no-edit -m "Sync upstream Wanderer $SYNC_DATE ($up7)" "$up" > /dev/null 2>&1; then
   conflicts=$(g diff --name-only --diff-filter=U)
@@ -178,8 +217,10 @@ EOF
 fi
 
 # --- Clean merge: decide whether it can merge itself ----------------------------------------
-upstream_files=$(git diff --name-only "$mb" "$up" | sort -u)
-fork_files=$(git diff --name-only "$mb" "$base" | sort -u)
+# --no-renames: a renamed file counts as both its old and new path, so a file the fork changed and
+# upstream renamed (or the other way round) still shows up in the overlap
+upstream_files=$(git diff --no-renames --name-only "$mb" "$up" | sort -u)
+fork_files=$(git diff --no-renames --name-only "$mb" "$base" | sort -u)
 github_files=$(grep '^\.github/' <<< "$upstream_files" || true)
 overlap=$(comm -12 <(echo "$fork_files") <(echo "$upstream_files") | sed '/^$/d')
 
@@ -219,7 +260,15 @@ None: upstream's own changes, merged as they are.
 
 ## Change
 
-Upstream range \`$range\`: [compare]($compare). The commit list is in the PR. No fork files changed.
+Upstream range \`$range\`: [compare]($compare). The commit list is in the PR.
+$(if [ -n "$overlap" ]; then
+  echo
+  echo "Upstream also changed these files the fork had changed (merged without conflicts):"
+  echo
+  sed 's/^/- `/; s/$/`/' <<< "$overlap"
+else
+  echo "Upstream changed none of the files the fork changed."
+fi)
 EOF
 row="| $SYNC_DATE | [Upstream sync \`$up7\`](${dir#changes/}/README.md) | Upstream Wanderer \`$UPSTREAM_BRANCH\` merged up to \`$up7\` ($count commits) |"
 log_file="$wt/changes/README.md"
@@ -233,7 +282,14 @@ mv "$log_file.new" "$log_file"
 g add "$dir/README.md" changes/README.md
 g commit --quiet -m "Change log: upstream sync $SYNC_DATE ($up7)"
 
+# A branch from an earlier run today (e.g. its PR was closed) is left alone: pick a new name. The
+# upstream sha stays last, it identifies an open sync PR for the same upstream.
 branch="sync/upstream-$SYNC_DATE-$up7"
+i=2
+while git ls-remote --exit-code --heads "$REMOTE" "refs/heads/$branch" > /dev/null 2>&1; do
+  branch="sync/upstream-$SYNC_DATE-$i-$up7"
+  i=$((i + 1))
+done
 title="Sync upstream Wanderer $SYNC_DATE ($up7)"
 result result clean
 result branch "$branch"
@@ -346,14 +402,16 @@ else
   result automerge false
 fi
 
-# Earlier sync PRs are contained in this one: close them (their branches stay)
-while read -r num head; do
-  if [ -n "${num:-}" ] && [ "$num" != "$pr" ]; then
-    gh pr close "$num" -R "$REPO" \
-      --comment "Superseded by #$pr, which merges a newer upstream. The branch \`$head\` is kept." > /dev/null
-    log "closed superseded PR #$num"
-  fi
-done <<< "$open_sync_prs"
+# Earlier sync PRs are contained in this one: close those only this script touched (their branches
+# stay). One a person pushed to stays open, and this PR says so.
+close_stale_prs all "$pr"
+if [ ${#kept_prs[@]} -gt 0 ]; then
+  gh pr comment "$pr" -R "$REPO" --body "$(
+    echo "Older sync PRs that people changed are still open; carry their fixes over or close them:"
+    echo
+    printf -- '- %s\n' "${kept_prs[@]}"
+  )" > /dev/null
+fi
 
 close_conflict_issue "Upstream \`$up7\` merges cleanly again: #$pr."
 finish

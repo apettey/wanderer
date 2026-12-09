@@ -199,12 +199,53 @@ check "same upstream already open" test "$(get result)" = already-open
 check "no new PR" not_logged "pr create"
 setup supersede
 upstream_commit "upstream: change a" "sed -i 's/^a2$/a2 up/' lib/a.ex"
-out=$(run_sync FAKE_OPEN_PRS="5 sync/upstream-2026-01-01-abcdef0" FAKE_ISSUE=4)
+out=$(run_sync SYNC_DATE=2026-01-01)
+first=$(get branch)
+upstream_commit "upstream: change a3" "sed -i 's/^a3$/a3 up/' lib/a.ex"
+out=$(run_sync FAKE_OPEN_PRS="5 $first" FAKE_ISSUE=4)
 check "older sync PR closed" logged "pr close 5"
 check "conflict issue closed" logged "issue close 4"
+
+setup touched
+upstream_commit "upstream: change a" "sed -i 's/^a2$/a2 up/' lib/a.ex"
+out=$(run_sync SYNC_DATE=2026-01-01)
+first=$(get branch)
+(cd "$work" && git fetch -q origin "$first" && git switch -q -c fix FETCH_HEAD \
+  && echo fix > lib/fork/fix.ex && git add -A && git commit -qm "fix tests" && git push -q origin "HEAD:$first")
+upstream_commit "upstream: change a3" "sed -i 's/^a3$/a3 up/' lib/a.ex"
+out=$(run_sync FAKE_OPEN_PRS="5 $first")
+check "sync PR a person pushed to stays open" not_logged "pr close 5"
+check "new PR mentions it" logged "pr comment 7"
+
 setup resolved
 out=$(run_sync FAKE_ISSUE=4)
 check "up to date closes conflict issue" logged "issue close 4"
+
+setup handsynced
+upstream_commit "upstream: change a" "sed -i 's/^a2$/a2 up/' lib/a.ex"
+out=$(run_sync SYNC_DATE=2026-01-01)
+first=$(get branch)
+(cd "$work" && git fetch -q origin main && git switch -q -C main origin/main   && git fetch -q --no-tags "$up" main && git merge -q --no-ff --no-edit FETCH_HEAD && git push -q origin main)
+out=$(run_sync FAKE_OPEN_PRS="5 $first")
+check "hand-synced: result up-to-date" test "$(get result)" = up-to-date
+check "hand-synced: stale sync PR closed" logged "pr close 5"
+
+echo "--- same-day re-run"
+setup rerun
+upstream_commit "upstream: change a" "sed -i 's/^a2$/a2 up/' lib/a.ex"
+up7=$(git -C "$up" rev-parse --short=7 HEAD)
+out=$(run_sync)
+out=$(run_sync)
+check "second branch gets a new name" test "$(get branch)" = "sync/upstream-2026-01-02-2-$up7"
+check "second branch pushed" git -C "$origin" rev-parse --verify "refs/heads/sync/upstream-2026-01-02-2-$up7"
+
+echo "--- renames"
+setup rename
+upstream_commit "upstream: rename b" "git mv lib/b.ex lib/c.ex"
+out=$(run_sync)
+check "upstream renames a fork-changed file: held" test "$(get hold)" = true
+check "change-log entry names it" bash -c \
+  "git -C '$origin' show '$(get branch):changes/2026-01-02-upstream-sync/README.md' | grep -qF '\`lib/b.ex\`'"
 
 echo
 echo "$pass passed, $fail failed"
