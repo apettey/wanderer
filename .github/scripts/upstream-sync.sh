@@ -69,9 +69,17 @@ result upstream "$up"
 # --- Open issues and PRs from earlier runs (read-only) --------------------------------------
 issue_number=""
 open_sync_prs=""  # "number branch" lines
+issues_on=true
 if ! dry; then
-  issue_number=$(gh issue list -R "$REPO" --state open --label "$LABEL_CONFLICT" --json number,title \
-    --jq "[.[] | select(.title == \"$ISSUE_TITLE\")][0].number // empty")
+  # With issues turned off there is no conflict issue: a conflict fails the run instead
+  if [ "$(gh api "repos/$REPO" --jq '.has_issues')" != true ]; then
+    issues_on=false
+    log "issues are turned off in $REPO: a conflict will fail the run instead of opening an issue"
+  fi
+  if [ "$issues_on" = true ]; then
+    issue_number=$(gh issue list -R "$REPO" --state open --label "$LABEL_CONFLICT" --json number,title \
+      --jq "[.[] | select(.title == \"$ISSUE_TITLE\")][0].number // empty")
+  fi
   open_sync_prs=$(gh pr list -R "$REPO" --state open --base "$BASE_BRANCH" --limit 50 \
     --json number,headRefName --jq '.[] | select(.headRefName | startswith("sync/upstream-")) | "\(.number) \(.headRefName)"')
 fi
@@ -197,6 +205,12 @@ EOF
   if dry; then
     log "would open or update issue \"$ISSUE_TITLE\""
     printf '%s\n' "$body" >&2
+  elif [ "$issues_on" != true ]; then
+    summary ""
+    summary "$body"
+    finish
+    echo "::error::Upstream sync conflicts in $n files. Issues are off, so the details are in the job summary. Sync by hand (docs/fork/UPSTREAM-SYNC.md)." >&2
+    exit 1
   else
     gh label create "$LABEL_CONFLICT" -R "$REPO" --color B60205 \
       --description "The daily upstream sync hit a merge conflict" > /dev/null 2>&1 || true

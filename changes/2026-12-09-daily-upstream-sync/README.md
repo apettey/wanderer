@@ -15,6 +15,7 @@ A new `Elixir tests` check runs the test suite without upstream's coverage gate,
   does dry runs.
 - Auto-merge is off unless the repository variable `FORK_UPSTREAM_AUTOMERGE` is `true`, "Allow
   auto-merge" is on, and `main` requires the checks `Workflows and scripts` and `Elixir tests`.
+- Conflict issues need Issues turned on in the repository settings; otherwise a conflict fails the run.
 - Disable `fork-upstream-sync.yml` to stop it. Details: [docs/fork/UPSTREAM-SYNC.md](../../docs/fork/UPSTREAM-SYNC.md).
 
 ## Change

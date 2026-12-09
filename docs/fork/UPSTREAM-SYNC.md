@@ -16,7 +16,7 @@ pushed.
 | --- | --- |
 | Already in `main` | Nothing. An open "Upstream sync needs a hand" issue is closed, and so are open sync PRs whose upstream `main` already has (unless a person pushed to them). |
 | Same commit as an open sync PR | Nothing. |
-| Merge conflicts | Nothing is pushed. The issue **Upstream sync needs a hand** (label `sync:conflict`) is opened, or updated if it is open, with the conflicting files and the upstream commit range. A person does that sync by hand (below). |
+| Merge conflicts | Nothing is pushed. The issue **Upstream sync needs a hand** (label `sync:conflict`) is opened, or updated if it is open, with the conflicting files and the upstream commit range (with Issues turned off, the run fails instead and the job summary has the details). A person does that sync by hand (below). |
 | Merges cleanly | Branch `sync/upstream-<date>-<upstream sha>` (`sync/upstream-<date>-2-<sha>` if that exists already) from `main`: a real merge commit of upstream, then a commit adding `changes/<date>-upstream-sync/README.md` and its row in `changes/README.md`. PR **Sync upstream Wanderer \<date\> (\<sha\>)** listing the upstream commits, labels `sync:upstream` and `semver:patch` (`semver:minor` when upstream's own minor or major version in `mix.exs` goes up). Older open sync PRs are closed as superseded (their branches are kept), except ones a person pushed to: those stay open and the new PR says so. |
 
 A clean sync PR then either merges itself or waits for a person:
@@ -109,8 +109,10 @@ When `FORK_SYNC_APP_ID` is set the App is used and `FORK_SYNC_TOKEN` is ignored.
 ## Owner checklist
 
 1. Token: `FORK_SYNC_TOKEN`, or `FORK_SYNC_APP_ID` + `FORK_SYNC_APP_PRIVATE_KEY` (above).
-2. Settings > General > Pull Requests: **Allow merge commits** on (it is) and **Allow auto-merge** on.
-3. Protect `main` (Settings > Branches > Add branch protection rule, or Settings > Rules > Rulesets
+2. Settings > General > Features: **Issues** on (they are off now). Without issues a conflict fails
+   the run (you get the failed-run email) and the details are only in the job summary.
+3. Settings > General > Pull Requests: **Allow merge commits** on (it is) and **Allow auto-merge** on.
+4. Protect `main` (Settings > Branches > Add branch protection rule, or Settings > Rules > Rulesets
    targeting `main`):
    - **Require status checks to pass before merging**, with the checks **`Workflows and scripts`**
      (Fork CI) and **`Elixir tests`** (Fork tests). They must have run once to be selectable: open any
@@ -122,9 +124,10 @@ When `FORK_SYNC_APP_ID` is set the App is used and `FORK_SYNC_TOKEN` is ignored.
    - If you also require pull requests, keep the required approvals at 0, or every sync waits for an
      approval (which is a way to keep a person in the loop, if you want that).
    - These checks are then required on every PR to `main`, not only sync PRs.
-4. Settings > Secrets and variables > Actions > Variables: **`FORK_UPSTREAM_AUTOMERGE`** = `true` to
+5. Settings > Secrets and variables > Actions > Variables: **`FORK_UPSTREAM_AUTOMERGE`** = `true` to
    turn on auto-merge. Unset (or anything else), sync PRs are opened and wait for a person.
-5. Try it: Actions > Fork upstream sync > Run workflow (dry run ticked), and read the job summary.
+6. Try it: Actions > Fork upstream sync > Run workflow (dry run ticked), and read the job summary.
+   A dry run makes no GitHub API calls, so it does not check these settings; the first real run does.
 
 To stop the daily sync entirely, disable the workflow (`gh workflow disable fork-upstream-sync.yml -R
 apettey/wanderer`).

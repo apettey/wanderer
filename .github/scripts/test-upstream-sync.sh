@@ -36,7 +36,11 @@ case "$1 $2" in
   "pr create") echo "https://github.com/test/fork/pull/7" ;;
   "pr merge") [ "${FAKE_MERGE_FAILS:-}" != true ] ;;
   "issue create") echo "https://github.com/test/fork/issues/9" ;;
-  "api repos/test/fork") echo "${FAKE_ALLOW_AUTOMERGE:-true}" ;;
+  "api repos/test/fork")
+    case "$*" in
+      *has_issues*) echo "${FAKE_HAS_ISSUES:-true}" ;;
+      *) echo "${FAKE_ALLOW_AUTOMERGE:-true}" ;;
+    esac ;;
   "api repos/test/fork/branches/main") printf '%s' "${FAKE_REQUIRED-Workflows and scripts
 Elixir tests}" ;;
   "api repos/test/fork/rules/branches/main") ;;
@@ -189,6 +193,16 @@ upstream_commit "upstream: change b2" "sed -i 's/^b2$/b2 upstream/' lib/b.ex"
 out=$(run_sync FAKE_ISSUE=4)
 check "open issue updated" logged "issue edit 4"
 check "no second issue" not_logged "issue create"
+
+setup noissues
+upstream_commit "upstream: change b2" "sed -i 's/^b2$/b2 upstream/' lib/b.ex"
+if run_sync FAKE_HAS_ISSUES=false > /dev/null; then bad "issues off: conflict fails the run"; else ok "issues off: conflict fails the run"; fi
+check "issues off: no issue calls" not_logged "gh issue"
+setup noissues-clean
+upstream_commit "upstream: change a" "sed -i 's/^a2$/a2 up/' lib/a.ex"
+out=$(run_sync FAKE_HAS_ISSUES=false)
+check "issues off: clean sync still opens its PR" logged "pr create"
+check "issues off: no issue calls (clean)" not_logged "gh issue"
 
 echo "--- earlier PRs and issues"
 setup open
