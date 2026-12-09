@@ -1,0 +1,31 @@
+# Fork: checks for fork-owned workflows and scripts. The Elixir test suite runs in upstream's
+# test.yml (pull requests and pushes to main).
+name: Fork CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    name: Workflows and scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          # Fork workflows only: upstream's are theirs to lint
+          ./actionlint -color .github/workflows/fork-*.yml
+
+      - name: shellcheck
+        run: shellcheck --severity=warning .github/scripts/*.sh
+
+      - name: Version calculation tests
+        run: bash .github/scripts/test-next-version.sh
