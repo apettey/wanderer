@@ -1,0 +1,73 @@
+# Fork: the Elixir test suite as a pass/fail check that can be required on main (auto-merging
+# upstream syncs needs one, see docs/fork/UPSTREAM-SYNC.md).
+#
+# Upstream's test.yml also runs the suite, but its job goes red on the `mix test --cover` coverage
+# threshold (coveralls.json), which upstream's own main misses too. This job runs the same suite
+# without coverage, plus the warnings check from AGENTS.md section 4.
+name: Fork tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  MIX_ENV: test
+
+jobs:
+  test:
+    name: Elixir tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: wanderer_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Elixir/OTP (.tool-versions)
+        uses: erlef/setup-beam@v1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      - name: Cache dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            deps
+            _build
+          key: fork-${{ runner.os }}-mix-${{ hashFiles('.tool-versions', '**/mix.lock') }}
+          restore-keys: fork-${{ runner.os }}-mix-
+
+      - name: Dependencies
+        run: |
+          mix deps.get
+          mix deps.compile
+
+      - name: Compile (warnings as errors)
+        run: mix compile --warnings-as-errors
+
+      - name: Tests (no coverage gate)
+        run: mix test

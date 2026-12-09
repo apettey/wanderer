@@ -1,0 +1,78 @@
+# Fork: merge upstream Wanderer's main every day (docs/fork/UPSTREAM-SYNC.md).
+#
+# Clean merge   -> PR "Sync upstream Wanderer <date> (<sha>)" with a change-log entry; auto-merge
+#                  (merge commit) when FORK_UPSTREAM_AUTOMERGE=true and nothing holds it for review
+# Conflict      -> nothing pushed; issue "Upstream sync needs a hand" lists the files
+# Up to date    -> nothing
+#
+# PRs, pushes and merges made with GITHUB_TOKEN start no other workflows (no CI on the sync PR, no
+# release after the merge), so this needs its own token: the GitHub App set by FORK_SYNC_APP_ID /
+# FORK_SYNC_APP_PRIVATE_KEY, or the fine-grained token FORK_SYNC_TOKEN. Without either it only
+# reports what it would do (a dry run).
+name: Fork upstream sync
+
+on:
+  schedule:
+    - cron: "23 5 * * *" # daily, 05:23 UTC
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run (merge locally and report; push, open and merge nothing)
+        type: boolean
+        default: true
+
+concurrency:
+  group: fork-upstream-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: App token
+        id: app
+        if: vars.FORK_SYNC_APP_ID != ''
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.FORK_SYNC_APP_ID }}
+          private-key: ${{ secrets.FORK_SYNC_APP_PRIVATE_KEY }}
+
+      - name: Pick mode
+        id: mode
+        env:
+          HAVE_TOKEN: ${{ (steps.app.outputs.token != '' || secrets.FORK_SYNC_TOKEN != '') && 'true' || 'false' }}
+          DRY_INPUT: ${{ inputs.dry_run }}
+          AUTOMERGE: ${{ vars.FORK_UPSTREAM_AUTOMERGE }}
+        run: |
+          dry=false
+          if [ "$DRY_INPUT" = true ]; then dry=true; fi
+          if [ "$HAVE_TOKEN" != true ] && [ "$dry" != true ]; then
+            echo "::warning::No FORK_SYNC_APP_ID/FORK_SYNC_APP_PRIVATE_KEY or FORK_SYNC_TOKEN set: dry run only (docs/fork/UPSTREAM-SYNC.md)"
+            dry=true
+          fi
+          echo "dry_run=$dry" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Upstream sync"
+            echo ""
+            echo "- Dry run: \`$dry\`"
+            echo "- Auto-merge (FORK_UPSTREAM_AUTOMERGE): \`${AUTOMERGE:-unset}\`"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0 # full history for the merge
+          token: ${{ steps.app.outputs.token || secrets.FORK_SYNC_TOKEN || github.token }}
+
+      - name: Merge upstream
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.FORK_SYNC_TOKEN || github.token }}
+          REPO: ${{ github.repository }}
+          DRY_RUN: ${{ steps.mode.outputs.dry_run }}
+          AUTOMERGE: ${{ vars.FORK_UPSTREAM_AUTOMERGE == 'true' && 'true' || 'false' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash .github/scripts/upstream-sync.sh
