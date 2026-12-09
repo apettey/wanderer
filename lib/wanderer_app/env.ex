@@ -41,6 +41,7 @@ defmodule WandererApp.Env do
   def admin_character_ids(), do: get_key(:admin_character_ids, [])
   def admin_username(), do: get_key(:admin_username)
   def admin_password(), do: get_key(:admin_password)
+  def trusted_proxies(), do: get_key(:trusted_proxies, [])
   def corp_wallet(), do: get_key(:corp_wallet, "")
   def corp_wallet_eve_id(), do: get_key(:corp_wallet_eve_id, "-1")
   def corp_eve_id(), do: get_key(:corp_id, -1)

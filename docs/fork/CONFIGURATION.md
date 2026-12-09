@@ -55,10 +55,12 @@ the cookie, and even for an admin page that is still open (its next reconnect is
 
 - Every fallback sign-in is logged as a warning and a security-audit `auth_success` event, and every
   wrong password as an `auth_failure` event, with `auth_method: "admin_password_fallback"`.
-- After 10 wrong passwords from one client IP in 15 minutes, `/admin` answers 429 for the rest of
-  that window. Wanderer sees the address of the proxy in front of it, so behind a proxy all clients
-  share one counter: anyone can then lock the fallback for everyone for 15 minutes by sending 10 wrong
-  passwords. An admin who was already signed in before ESI went down is not affected.
+- After 10 wrong passwords from one client IP (for IPv6, one /64) in 15 minutes, `/admin` answers 429 for the rest of
+  that window. **Behind a reverse proxy, set `WANDERER_TRUSTED_PROXIES`** (see
+  [Client IP behind a reverse proxy](#client-ip-behind-a-reverse-proxy)): without it Wanderer sees the
+  proxy's address, all clients share one counter, and anyone can lock the fallback for everyone for
+  15 minutes by sending 10 wrong passwords. An admin who was already signed in before ESI went down
+  is not affected either way.
 - The fallback window is predictable (daily downtime), so use a long random password.
 - Grants and the wrong-password counter are kept in each node's memory. Run one node (as we do) or
   use sticky sessions: on another node a fallback session simply ends, and with N nodes the
@@ -66,3 +68,39 @@ the cookie, and even for an admin page that is still open (its next reconnect is
 
 Finding a character ID: it is the number in the character's zKillboard or EVE Who URL, e.g.
 `https://zkillboard.com/character/95465499/`.
+
+## Client IP behind a reverse proxy
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WANDERER_TRUSTED_PROXIES` | unset | Comma-separated IP addresses and CIDR ranges, IPv4 or IPv6, of the reverse proxies in front of Wanderer (e.g. `172.20.0.5`, the proxy container's fixed address). Anything that is not an address or range stops the app at boot. |
+
+Unset (upstream behaviour), Wanderer takes the client's IP from the connection, which behind a proxy is
+the proxy's. Set, and only for connections **from** a listed proxy, the client is the right-most
+`X-Forwarded-For` entry that is not a listed proxy
+([lib/wanderer_app/fork/trusted_proxies.ex](../../lib/wanderer_app/fork/trusted_proxies.ex)). Requests
+from anywhere else keep their own address, whatever they send in `X-Forwarded-For`.
+
+That address is used everywhere Wanderer uses the client IP: the `/admin` wrong-password limit, audit
+and security logs, and upstream's per-IP request rate limits (`PhoenixDDoS`), which behind a proxy
+otherwise count all clients together.
+
+- **List only the proxies.** Any address in the setting can send Wanderer any `X-Forwarded-For` and
+  so pick its own client IP: a fresh wrong-password counter and rate limit on every request, and any
+  address it likes in the audit logs. Prefer the proxy's fixed address (or a network that only the
+  proxy and Wanderer are on) over a broad range like `172.16.0.0/12`, which covers every Docker
+  network and other containers on the host. If Wanderer's port is published on the host, connections
+  to it can arrive from the Docker network's gateway (`x.x.x.1`): don't trust a range that includes it.
+- The proxy next to Wanderer must append the address it received the request from to
+  `X-Forwarded-For`, or set the header to the client's address (nginx with
+  `$proxy_add_x_forwarded_for`, Traefik, and Caddy do: Caddy replaces the header with its peer's
+  address unless that peer is in Caddy's own `trusted_proxies`).
+- Behind Cloudflare, have the proxy set `X-Forwarded-For` from `CF-Connecting-IP` (as ours does),
+  and list only that proxy here. Don't list Cloudflare's ranges instead: requests from Cloudflare
+  Workers also come from those ranges and can carry their own `X-Forwarded-For`, so anyone with a
+  Worker could pick their client IP. The proxy must also accept connections **only from Cloudflare**
+  (firewall to Cloudflare's ranges, Authenticated Origin Pulls, or a tunnel): otherwise anyone who
+  finds the origin can connect to it directly with a made-up `CF-Connecting-IP`.
+- With the setting on, each client has its own wrong-password limit, so the `/admin` password is no
+  longer protected by one shared limit for everyone: many addresses (a botnet) can try many
+  passwords. Use a long random password.

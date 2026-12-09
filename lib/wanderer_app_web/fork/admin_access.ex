@@ -16,9 +16,9 @@ defmodule WandererAppWeb.Fork.AdminAccess do
     session to the admin pages, for an hour, while ESI is down. Without `WANDERER_ADMIN_PASSWORD` there is no
     fallback.
 
-  Wrong passwords are audited and limited to 10 per client IP per 15
-  minutes. Behind a reverse proxy that does not pass the client IP on, all
-  clients share one counter.
+  Wrong passwords are audited and limited to 10 per client IP (IPv6: per /64)
+  per 15 minutes. Behind a reverse proxy, set `WANDERER_TRUSTED_PROXIES`
+  (`WandererAppWeb.Fork.ForwardedClientIp`), or all clients share one counter.
   """
 
   @behaviour Plug
@@ -72,8 +72,9 @@ defmodule WandererAppWeb.Fork.AdminAccess do
 
   defp password_fallback(conn) do
     ip = RequestContext.get_ip_address(conn)
+    bucket = throttle_bucket(conn.remote_ip, ip)
 
-    if failures(ip) >= @max_failures do
+    if failures(bucket) >= @max_failures do
       conn
       |> put_resp_content_type("text/plain")
       |> send_resp(429, "Too many wrong admin passwords. Try again in 15 minutes.")
@@ -92,7 +93,7 @@ defmodule WandererAppWeb.Fork.AdminAccess do
 
         get_req_header(conn, "authorization") != [] ->
           # Credentials were sent and were wrong (no header = the first prompt)
-          record_failure(ip)
+          record_failure(bucket)
 
           WandererApp.SecurityAudit.log_auth_event(:auth_failure, nil, %{
             auth_method: "admin_password_fallback",
@@ -135,10 +136,22 @@ defmodule WandererAppWeb.Fork.AdminAccess do
     end
   end
 
-  defp failure_key(ip), do: "fork_admin_fallback_failures:#{ip}"
+  @doc """
+  What wrong passwords are counted by: the client's IP address, or for IPv6 its
+  /64 (one user or site usually has a whole /64 and could change addresses
+  inside it at will).
+  """
+  def throttle_bucket({0, 0, 0, 0, 0, 0xFFFF, _, _}, ip), do: ip
 
-  defp failures(ip) do
-    case WandererApp.Cache.lookup(failure_key(ip), 0) do
+  def throttle_bucket({a, b, c, d, _, _, _, _}, _ip),
+    do: :inet.ntoa({a, b, c, d, 0, 0, 0, 0}) |> to_string() |> Kernel.<>("/64")
+
+  def throttle_bucket(_remote_ip, ip), do: ip
+
+  defp failure_key(bucket), do: "fork_admin_fallback_failures:#{bucket}"
+
+  defp failures(bucket) do
+    case WandererApp.Cache.lookup(failure_key(bucket), 0) do
       {:ok, count} when is_integer(count) -> count
       _ -> 0
     end
@@ -146,6 +159,6 @@ defmodule WandererAppWeb.Fork.AdminAccess do
 
   # Nebulex sets the TTL only when incr creates the key, so the window starts at
   # the first failure and later failures don't extend it.
-  defp record_failure(ip),
-    do: WandererApp.Cache.incr(failure_key(ip), 1, ttl: @failure_window_ms)
+  defp record_failure(bucket),
+    do: WandererApp.Cache.incr(failure_key(bucket), 1, ttl: @failure_window_ms)
 end
