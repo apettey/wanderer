@@ -24,7 +24,8 @@ None: CI configuration only, the app's behaviour does not change.
   upstream syncs that add untested code; raising the floor again is a one-line change.
 - `priv/repo/migrations/20260406213852_add_character_description.exs` (upstream file): the one file
   `mix format --check-formatted` flags, here and on upstream `main`: `'{wormholes}'` → `~c"{wormholes}"`
-  (the same charlist; formatting only, the migration does not change).
+  (the same charlist; formatting only, the migration does not change). Cosmetic: the format step is
+  `continue-on-error`, so this only clears the formatting row of the PR comment.
 - Fork docs: `fork-tests.yml`'s header comment and `docs/fork/UPSTREAM-SYNC.md` no longer say `Test Suite`
   can't be required.
 - Not changed (they report but don't fail the job, `continue-on-error: true`): Credo (255 issues),
