@@ -5,6 +5,7 @@ Every change to this fork gets an entry here. See [AGENTS.md](../AGENTS.md) for 
 
 | Date | Feature | Summary |
 | --- | --- | --- |
+| 2026-12-10 | [Readiness endpoint for zero-downtime deploys](2026-12-10-readiness-endpoint/README.md) | `GET /api/fork/ready`: 200 when the database answers and the map/character managers run, else 503; deploys switch traffic to a new release only once it is ready |
 | 2026-12-10 | [Upstream's Test Suite check passes](2026-12-10-test-suite-green/README.md) | `coveralls.json` coverage floor 70% → 25% (upstream's own `main` is at ~31% and fails 70% too); one upstream migration formatted |
 | 2026-12-09 | [Daily upstream sync](2026-12-09-daily-upstream-sync/README.md) | A daily workflow merges upstream Wanderer into a sync PR; clean, safe syncs merge themselves when `FORK_UPSTREAM_AUTOMERGE=true`, conflicts open an issue; new `Elixir tests` check without the coverage gate |
 | 2026-12-09 | [Client IP behind a reverse proxy](2026-12-09-trusted-proxies/README.md) | `WANDERER_TRUSTED_PROXIES`: requests from those proxies take the client IP from `X-Forwarded-For`, so the `/admin` fallback limit, rate limits and audit logs see real clients |
