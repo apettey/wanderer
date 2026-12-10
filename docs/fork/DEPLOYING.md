@@ -15,8 +15,8 @@ Our production setup (blue/green slots behind Caddy) lives in
 
 | Answer | When |
 | --- | --- |
-| `200 {"status":"ready"}` | Not draining, the database answers `SELECT 1` within 1 s, and (until the first success only) `WandererApp.Map.Manager` and `WandererApp.Character.TrackerManager` run. With `?scope=proxy`: not draining and the full check has passed once (no database query) |
-| `503 {"status":"not_ready","failed":[...]}` | Any check fails; `failed` names the checks (`draining`, `database`, `map_manager`, `character_tracker_manager`, `started`), never error details |
+| `200 {"status":"ready"}` | Not draining, the database answers `SELECT 1` within 1 s, and (until the first success only) `WandererApp.Map.Manager` and `WandererApp.Character.TrackerManager` run. With `?scope=proxy`: not draining, and the full check, until it has passed once; after that no database query |
+| `503 {"status":"not_ready","failed":[...]}` | Any check fails; `failed` names the checks (`draining`, `database`, `map_manager`, `character_tracker_manager`), never error details |
 
 It is public and unauthenticated like any load-balancer check, sits outside the `:api` pipeline (so
 `WANDERER_PUBLIC_API_DISABLED` does not affect it), sends `cache-control: no-store` and is not in the

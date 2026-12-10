@@ -12,9 +12,10 @@ defmodule WandererApp.Fork.Readiness do
     is not enough. After that first success the managers are no longer checked:
     `WandererApp.Map.Manager` is not restarted if it dies, and a node that still
     serves pages must not drop out of the proxy for it.
-  - `:proxy` (the reverse proxy's probe): not draining, and `:full` has passed
-    once. No database query, so a slow database cannot make the proxy drop the
-    only node and answer 503 for everyone.
+  - `:proxy` (the reverse proxy's probe): not draining; until `:full` has passed
+    once, it runs `:full` itself (so it works without a container health check
+    that calls `:full`), and after that it queries nothing, so a slow database
+    cannot make the proxy drop the only node and answer 503 for everyone.
 
   Draining: the deploy creates the drain file in the old container
   (`docker exec <id> touch /tmp/wanderer.drain`), or calls `drain/0`; from then
@@ -48,10 +49,9 @@ defmodule WandererApp.Fork.Readiness do
   end
 
   def check(:proxy) do
-    started =
-      if :persistent_term.get(@started_key, false), do: :ok, else: {:error, :not_started}
-
-    evaluate(draining_check() ++ [started: started])
+    if :persistent_term.get(@started_key, false),
+      do: evaluate(draining_check()),
+      else: check(:full)
   end
 
   @doc """

@@ -135,15 +135,19 @@ defmodule WandererApp.Fork.ReadinessTest do
                json_response(get(build_conn(), "/api/fork/ready?scope=proxy"), 503)
     end
 
-    test "proxy scope waits for the first full success", %{conn: conn} do
-      Application.put_env(:wanderer_app, :fork_readiness_processes, [])
+    test "proxy scope runs the full check until it has passed once", %{conn: conn} do
+      Application.put_env(:wanderer_app, :fork_readiness_processes, [
+        WandererApp.Fork.NoSuchProcess
+      ])
 
       assert json_response(get(conn, "/api/fork/ready?scope=proxy"), 503) == %{
                "status" => "not_ready",
-               "failed" => ["started"]
+               "failed" => ["fork_no_such_process"]
              }
 
-      assert json_response(get(build_conn(), "/api/fork/ready"), 200)
+      Application.put_env(:wanderer_app, :fork_readiness_processes, [])
+
+      # No earlier full request: the proxy probe alone gets the node going.
       assert json_response(get(build_conn(), "/api/fork/ready?scope=proxy"), 200)
     end
   end
