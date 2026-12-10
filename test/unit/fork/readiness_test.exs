@@ -39,17 +39,38 @@ defmodule WandererApp.Fork.ReadinessTest do
     end
   end
 
+  describe "drain_file?/1" do
+    @tag :tmp_dir
+    test "a drain file written during this boot counts, a missing one does not", %{tmp_dir: dir} do
+      path = Path.join(dir, "wanderer.drain")
+      refute Readiness.drain_file?(path)
+
+      File.touch!(path)
+      assert Readiness.drain_file?(path)
+    end
+
+    @tag :tmp_dir
+    test "a drain file older than this boot is ignored", %{tmp_dir: dir} do
+      path = Path.join(dir, "wanderer.drain")
+      File.touch!(path, System.os_time(:second) - 10 * 365 * 24 * 3600)
+      refute Readiness.drain_file?(path)
+    end
+  end
+
   describe "GET /api/fork/ready" do
     setup do
-      previous = Application.get_env(:wanderer_app, :fork_readiness_processes)
+      env_keys = [:fork_readiness_processes, :fork_drain_file]
+      previous = Map.new(env_keys, &{&1, Application.get_env(:wanderer_app, &1)})
       Readiness.reset()
 
       on_exit(fn ->
         Readiness.reset()
 
-        if previous == nil,
-          do: Application.delete_env(:wanderer_app, :fork_readiness_processes),
-          else: Application.put_env(:wanderer_app, :fork_readiness_processes, previous)
+        for {key, value} <- previous do
+          if value == nil,
+            do: Application.delete_env(:wanderer_app, key),
+            else: Application.put_env(:wanderer_app, key, value)
+        end
       end)
     end
 
@@ -96,6 +117,34 @@ defmodule WandererApp.Fork.ReadinessTest do
                "status" => "not_ready",
                "failed" => ["draining"]
              }
+    end
+
+    @tag :tmp_dir
+    test "503 once the drain file exists", %{conn: conn, tmp_dir: dir} do
+      path = Path.join(dir, "wanderer.drain")
+      Application.put_env(:wanderer_app, :fork_drain_file, path)
+      Application.put_env(:wanderer_app, :fork_readiness_processes, [])
+      assert json_response(get(conn, "/api/fork/ready"), 200)
+
+      File.touch!(path)
+
+      assert %{"failed" => ["draining"]} =
+               json_response(get(build_conn(), "/api/fork/ready"), 503)
+
+      assert %{"failed" => ["draining"]} =
+               json_response(get(build_conn(), "/api/fork/ready?scope=proxy"), 503)
+    end
+
+    test "proxy scope waits for the first full success", %{conn: conn} do
+      Application.put_env(:wanderer_app, :fork_readiness_processes, [])
+
+      assert json_response(get(conn, "/api/fork/ready?scope=proxy"), 503) == %{
+               "status" => "not_ready",
+               "failed" => ["started"]
+             }
+
+      assert json_response(get(build_conn(), "/api/fork/ready"), 200)
+      assert json_response(get(build_conn(), "/api/fork/ready?scope=proxy"), 200)
     end
   end
 end

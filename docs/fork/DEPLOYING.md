@@ -15,8 +15,8 @@ Our production setup (blue/green slots behind Caddy) lives in
 
 | Answer | When |
 | --- | --- |
-| `200 {"status":"ready"}` | Not draining, the database answers `SELECT 1` within 1 s, and (until the first success only) `WandererApp.Map.Manager` and `WandererApp.Character.TrackerManager` run |
-| `503 {"status":"not_ready","failed":[...]}` | Any check fails; `failed` names the checks (`draining`, `database`, `map_manager`, `character_tracker_manager`), never error details |
+| `200 {"status":"ready"}` | Not draining, the database answers `SELECT 1` within 1 s, and (until the first success only) `WandererApp.Map.Manager` and `WandererApp.Character.TrackerManager` run. With `?scope=proxy`: not draining and the full check has passed once (no database query) |
+| `503 {"status":"not_ready","failed":[...]}` | Any check fails; `failed` names the checks (`draining`, `database`, `map_manager`, `character_tracker_manager`, `started`), never error details |
 
 It is public and unauthenticated like any load-balancer check, sits outside the `:api` pipeline (so
 `WANDERER_PUBLIC_API_DISABLED` does not affect it), sends `cache-control: no-store` and is not in the
@@ -24,8 +24,15 @@ request log. An open port is not enough: the web endpoint starts before the map 
 After the first success the managers are no longer checked: `WandererApp.Map.Manager` is not restarted
 if it dies, and that must not take a node that still serves pages out of the proxy.
 
-**Draining.** `bin/wanderer_app rpc "WandererApp.Fork.Readiness.drain()"` makes the check answer 503
-until the node restarts, so the proxy stops sending it new requests before it is stopped.
+Use the full check for the container health check (what the deploy waits on) and `?scope=proxy` for
+the reverse proxy: a slow database then cannot make the proxy drop the only node and answer 503 for
+everyone.
+
+**Draining.** Creating `/tmp/wanderer.drain` in the container (`docker exec <id> touch
+/tmp/wanderer.drain`) makes both scopes answer 503, so the proxy stops sending the node new requests
+before it is stopped. A drain file older than the current boot is ignored, so a restarted container
+serves again. No Erlang distribution is needed. (`WandererApp.Fork.Readiness.drain/0` does the same
+from inside the node.)
 
 ## Rules for a zero-downtime deploy
 

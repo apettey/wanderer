@@ -4,21 +4,29 @@ defmodule WandererApp.Fork.Readiness do
   deploys: the deploy waits for it before switching traffic over, and the reverse
   proxy health-checks it (see `docs/fork/DEPLOYING.md`).
 
-  Ready means:
+  Two scopes:
 
-  - the node is not draining (`drain/0`: the deploy calls it on the old node so
-    the proxy moves traffic away before the node is stopped),
-  - the database answers, and
-  - on the first success only: the map and character managers run. The web
-    endpoint starts before them, so a listening port alone is not enough. Once
-    they have run, the answer no longer depends on them: `WandererApp.Map.Manager`
-    is not restarted by its supervisor if it dies, and a node that keeps serving
-    pages must not drop out of the proxy for it.
+  - `:full` (the container health check the deploy waits on): not draining, the
+    database answers, and, until the first success, the map and character
+    managers run. The web endpoint starts before them, so a listening port alone
+    is not enough. After that first success the managers are no longer checked:
+    `WandererApp.Map.Manager` is not restarted if it dies, and a node that still
+    serves pages must not drop out of the proxy for it.
+  - `:proxy` (the reverse proxy's probe): not draining, and `:full` has passed
+    once. No database query, so a slow database cannot make the proxy drop the
+    only node and answer 503 for everyone.
+
+  Draining: the deploy creates the drain file in the old container
+  (`docker exec <id> touch /tmp/wanderer.drain`), or calls `drain/0`; from then
+  on both scopes fail, so the proxy moves traffic away before the node is
+  stopped. A drain file older than this boot is ignored, so a restarted
+  container serves again.
   """
 
   @db_timeout_ms 1_000
   @started_key {__MODULE__, :started}
   @draining_key {__MODULE__, :draining}
+  @default_drain_file "/tmp/wanderer.drain"
 
   @default_processes [WandererApp.Map.Manager, WandererApp.Character.TrackerManager]
 
@@ -28,8 +36,10 @@ defmodule WandererApp.Fork.Readiness do
   Runs every check. Returns `{:ok, checks}` when all pass, else `{:error, checks}`,
   where `checks` is a keyword list of `name => :ok | {:error, reason}`.
   """
-  @spec check() :: {:ok | :error, keyword(result())}
-  def check do
+  @spec check(:full | :proxy) :: {:ok | :error, keyword(result())}
+  def check(scope \\ :full)
+
+  def check(:full) do
     result = evaluate(draining_check() ++ [{:database, database()}] ++ startup_checks())
 
     with {:ok, _} <- result, do: :persistent_term.put(@started_key, true)
@@ -37,10 +47,17 @@ defmodule WandererApp.Fork.Readiness do
     result
   end
 
+  def check(:proxy) do
+    started =
+      if :persistent_term.get(@started_key, false), do: :ok, else: {:error, :not_started}
+
+    evaluate(draining_check() ++ [started: started])
+  end
+
   @doc """
   Marks this node as draining: from now on `check/0` fails, so the proxy stops
-  sending it new requests. The deploy runs it on the old node before stopping it
-  (`bin/wanderer_app rpc "WandererApp.Fork.Readiness.drain()"`). Only a restart undoes it.
+  sending it new requests. Same effect as creating the drain file. Only a restart
+  undoes it.
   """
   @spec drain() :: :ok
   def drain, do: :persistent_term.put(@draining_key, true)
@@ -54,7 +71,27 @@ defmodule WandererApp.Fork.Readiness do
   end
 
   defp draining_check do
-    if :persistent_term.get(@draining_key, false), do: [draining: {:error, :draining}], else: []
+    if :persistent_term.get(@draining_key, false) or drain_file?(),
+      do: [draining: {:error, :draining}],
+      else: []
+  end
+
+  @doc "True when the drain file exists and was created during this boot."
+  @spec drain_file?(String.t()) :: boolean()
+  def drain_file?(path \\ drain_file()) do
+    case File.stat(path, time: :posix) do
+      {:ok, %{mtime: mtime}} -> mtime >= boot_time_s()
+      {:error, _} -> false
+    end
+  end
+
+  defp drain_file,
+    do: Application.get_env(:wanderer_app, :fork_drain_file, @default_drain_file)
+
+  # Wall-clock time this VM started, in seconds (minus 1 s for rounding).
+  defp boot_time_s do
+    {uptime_ms, _} = :erlang.statistics(:wall_clock)
+    System.os_time(:second) - div(uptime_ms, 1000) - 1
   end
 
   defp startup_checks do
