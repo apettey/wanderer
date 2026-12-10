@@ -39,6 +39,17 @@ defmodule WandererApp.Fork.ReadinessTest do
     end
   end
 
+  describe "WandererAppWeb.Fork.RequestLog.level/1" do
+    test "the readiness probe is not logged, everything else is at :info" do
+      alias WandererAppWeb.Fork.RequestLog
+
+      assert RequestLog.level(Plug.Test.conn(:get, "/api/fork/ready")) == false
+      assert RequestLog.level(Plug.Test.conn(:get, "/api/fork/ready?scope=proxy")) == false
+      assert RequestLog.level(Plug.Test.conn(:get, "/api/maps")) == :info
+      assert RequestLog.level(Plug.Test.conn(:get, "/")) == :info
+    end
+  end
+
   describe "drain_file?/1" do
     @tag :tmp_dir
     test "a drain file written during this boot counts, a missing one does not", %{tmp_dir: dir} do

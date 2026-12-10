@@ -18,6 +18,7 @@ details, so it reveals no more than whether the site is up.
 ## Change
 
 - New: `lib/wanderer_app/fork/readiness.ex`, `lib/wanderer_app_web/fork/readiness_controller.ex`,
-  `test/unit/fork/readiness_test.exs`, `docs/fork/DEPLOYING.md`.
-- Upstream file touched: `lib/wanderer_app_web/router.ex` (one route, outside the `:api` pipeline so
-  `WANDERER_PUBLIC_API_DISABLED` cannot turn it off).
+  `lib/wanderer_app_web/fork/request_log.ex`, `test/unit/fork/readiness_test.exs`, `docs/fork/DEPLOYING.md`.
+- Upstream files touched: `lib/wanderer_app_web/router.ex` (one route, outside the `:api` pipeline so
+  `WANDERER_PUBLIC_API_DISABLED` cannot turn it off) and `lib/wanderer_app_web/endpoint.ex` (`Plug.Telemetry`
+  gets a `log:` function that skips the probe and keeps every other request at upstream's `:info`).
