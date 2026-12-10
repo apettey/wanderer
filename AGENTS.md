@@ -67,7 +67,9 @@ file is a line that can conflict later.
 - Don't edit upstream's workflows (`build.yml`, `test.yml`, ...); add `fork-*.yml` ones instead.
 - Upstream syncs are their own PRs ("Sync upstream Wanderer ..."): `git fetch upstream` and merge
   `upstream/main` into a branch from `main`. Don't mix them with feature work. Don't push upstream's
-  `vX.Y.Z` tags here (ours are `fork-vX.Y.Z`).
+  `vX.Y.Z` tags here (ours are `fork-vX.Y.Z`). A daily workflow opens them, and merges the clean ones
+  when that is turned on; it opens an issue when a sync needs doing by hand. See
+  [docs/fork/UPSTREAM-SYNC.md](docs/fork/UPSTREAM-SYNC.md).
 - New settings are read in `config/runtime.exs` with a `WandererApp.Env` accessor, next to the
   upstream ones they relate to.
 
@@ -91,6 +93,9 @@ file is a line that can conflict later.
   upstream edits listed), security, tests — and reports each finding with file:line. The author fixes
   every finding (or answers why it isn't one), and the reviewer reviews the new diff again. Repeat until
   a round has **no findings**, and note the number of rounds in the PR body.
+  Exception: an automated upstream sync PR that merged cleanly, isn't held for review
+  (`sync:needs-review`) and passes the required checks needs no review loop. Held syncs, hand syncs
+  and sync PRs someone changed do ([docs/fork/UPSTREAM-SYNC.md](docs/fork/UPSTREAM-SYNC.md)).
 - Merge with a **merge commit** (not squash/rebase).
 - Every merge to `main` is released automatically: it gets a `fork-vX.Y.Z` tag, a GitHub Release and the
   `petdog/wanderer:latest` image, so `main` must always build and run.

@@ -8,8 +8,14 @@ is the same as apettey/tripwire's.
 
 Every PR runs upstream's `test.yml` (the Elixir test suite) and
 [fork-ci.yml](../../.github/workflows/fork-ci.yml) (actionlint on the fork workflows, shellcheck, and
-the version-calculation tests). PRs do not build the Docker image; the publish workflow only writes the
-version that merging would release into its job summary.
+the version-calculation tests). [fork-tests.yml](../../.github/workflows/fork-tests.yml) runs the Elixir
+suite again without upstream's coverage gate, as a check that can be required on `main`. PRs do not
+build the Docker image; the publish workflow only writes the version that merging would release into its
+job summary.
+
+Upstream Wanderer is merged in by a daily workflow that can merge clean syncs itself; each merged sync
+is a patch (or minor) release like any other merge. See [UPSTREAM-SYNC.md](UPSTREAM-SYNC.md). Releases
+reach production only when apettey/eve-infrastructure's pinned image digest is bumped.
 
 ## Every merge to `main` is a release
 

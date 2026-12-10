@@ -1,5 +1,5 @@
 # Fork: checks for fork-owned workflows and scripts. The Elixir test suite runs in upstream's
-# test.yml (pull requests and pushes to main).
+# test.yml and, without its coverage gate, in fork-tests.yml (pull requests and pushes to main).
 name: Fork CI
 
 on:
@@ -30,3 +30,6 @@ jobs:
 
       - name: Version calculation tests
         run: bash .github/scripts/test-next-version.sh
+
+      - name: Upstream sync tests
+        run: bash .github/scripts/test-upstream-sync.sh
