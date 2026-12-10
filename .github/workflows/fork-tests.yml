@@ -1,9 +1,10 @@
 # Fork: the Elixir test suite as a pass/fail check that can be required on main (auto-merging
 # upstream syncs needs one, see docs/fork/UPSTREAM-SYNC.md).
 #
-# Upstream's test.yml also runs the suite, but its job goes red on the `mix test --cover` coverage
-# threshold (coveralls.json), which upstream's own main misses too. This job runs the same suite
-# without coverage, plus the warnings check from AGENTS.md section 4.
+# Upstream's test.yml also runs the suite, gated on `mix test --cover` coverage (coveralls.json; the
+# fork lowered upstream's 70% to a floor upstream's own code meets, see
+# changes/2026-12-10-test-suite-green/). This job runs the same suite without coverage, plus the
+# warnings check from AGENTS.md section 4.
 name: Fork tests
 
 on:

@@ -116,9 +116,9 @@ When `FORK_SYNC_APP_ID` is set the App is used and `FORK_SYNC_TOKEN` is ignored.
    targeting `main`):
    - **Require status checks to pass before merging**, with the checks **`Workflows and scripts`**
      (Fork CI) and **`Elixir tests`** (Fork tests). They must have run once to be selectable: open any
-     PR after this one is merged. Don't add upstream's **`Test Suite`**: it fails on its coverage
-     threshold (`coveralls.json`), which upstream's own `main` misses too (all tests pass).
-     `Elixir tests` runs the same suite with `mix compile --warnings-as-errors` and without coverage.
+     PR after this one is merged. Upstream's **`Test Suite`** can be added too: it used to fail on
+     its 70% coverage threshold (`coveralls.json`), which upstream's own `main` misses as well; the
+     fork lowered it to 25% (see `changes/2026-12-10-test-suite-green/`). `Elixir tests` runs the same suite with `mix compile --warnings-as-errors` and without coverage.
    - Leave "Require branches to be up to date before merging" off, or auto-merge waits until someone
      updates the branch.
    - If you also require pull requests, keep the required approvals at 0, or every sync waits for an

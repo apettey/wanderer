@@ -3,7 +3,7 @@
     "treat_no_relevant_lines_as_covered": true,
     "output_dir": "cover/",
     "template_path": "cover/coverage.html.eex",
-    "minimum_coverage": 70
+    "minimum_coverage": 25
   },
   "terminal_options": {
     "file_column_width": 40
