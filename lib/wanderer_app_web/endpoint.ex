@@ -46,7 +46,10 @@ defmodule WandererAppWeb.Endpoint do
 
   plug PromEx.Plug, prom_ex_module: WandererApp.PromEx
   plug Plug.RequestId
-  plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
+  # Fork: no request log lines for the readiness probe (WandererAppWeb.Fork.RequestLog)
+  plug Plug.Telemetry,
+    event_prefix: [:phoenix, :endpoint],
+    log: {WandererAppWeb.Fork.RequestLog, :level, []}
 
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],
