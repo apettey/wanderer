@@ -29,7 +29,7 @@ None: CI configuration only, the app's behaviour does not change.
 - Fork docs: `fork-tests.yml`'s header comment and `docs/fork/UPSTREAM-SYNC.md` no longer say `Test Suite`
   can't be required.
 - Not changed (they report but don't fail the job, `continue-on-error: true`): Credo (255 issues),
-  Dialyzer, the 0% coverage in the PR comment (`mix coveralls.github` prints no percentage without a
-  Coveralls token, so the step reads 0), and the `Invalid format '0'` annotations
+  Dialyzer, the 0% coverage in the PR comment (`mix coveralls.github` prints no percentage line the step
+  can parse, so it reads 0), and the `Invalid format '0'` annotations
   (`grep -c ... || echo "0"` writes `0` twice to `$GITHUB_OUTPUT` when there are no matches). Those are
   in `test.yml`, which the fork doesn't edit.
