@@ -2,7 +2,8 @@ defmodule WandererAppWeb.Fork.ReadinessController do
   @moduledoc """
   `GET /api/fork/ready`: 200 when this node can take traffic, 503 when not
   (see `WandererApp.Fork.Readiness`). `?scope=proxy` is the reverse proxy's
-  lighter probe (no database query); anything else runs the full check. Public and unauthenticated, like any load
+  probe: not draining, and the full check until it first passes, then no
+  database query. Anything else runs the full check. Public and unauthenticated, like any load
   balancer check: the body names failed checks only, never error details.
   """
 
