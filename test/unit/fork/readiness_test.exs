@@ -42,8 +42,11 @@ defmodule WandererApp.Fork.ReadinessTest do
   describe "GET /api/fork/ready" do
     setup do
       previous = Application.get_env(:wanderer_app, :fork_readiness_processes)
+      Readiness.reset()
 
       on_exit(fn ->
+        Readiness.reset()
+
         if previous == nil,
           do: Application.delete_env(:wanderer_app, :fork_readiness_processes),
           else: Application.put_env(:wanderer_app, :fork_readiness_processes, previous)
@@ -69,6 +72,29 @@ defmodule WandererApp.Fork.ReadinessTest do
       assert json_response(conn, 503) == %{
                "status" => "not_ready",
                "failed" => ["fork_no_such_process"]
+             }
+    end
+
+    test "after the first success, a missing manager no longer fails it", %{conn: conn} do
+      Application.put_env(:wanderer_app, :fork_readiness_processes, [])
+      assert json_response(get(conn, "/api/fork/ready"), 200)
+
+      Application.put_env(:wanderer_app, :fork_readiness_processes, [
+        WandererApp.Fork.NoSuchProcess
+      ])
+
+      assert json_response(get(build_conn(), "/api/fork/ready"), 200) == %{"status" => "ready"}
+    end
+
+    test "503 once draining, even after a success", %{conn: conn} do
+      Application.put_env(:wanderer_app, :fork_readiness_processes, [])
+      assert json_response(get(conn, "/api/fork/ready"), 200)
+
+      :ok = Readiness.drain()
+
+      assert json_response(get(build_conn(), "/api/fork/ready"), 503) == %{
+               "status" => "not_ready",
+               "failed" => ["draining"]
              }
     end
   end

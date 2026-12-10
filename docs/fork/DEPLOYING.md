@@ -15,12 +15,17 @@ Our production setup (blue/green slots behind Caddy) lives in
 
 | Answer | When |
 | --- | --- |
-| `200 {"status":"ready"}` | The database answers `SELECT 1` within 2 s and `WandererApp.Map.Manager` and `WandererApp.Character.TrackerManager` run |
-| `503 {"status":"not_ready","failed":[...]}` | Any check fails; `failed` names the checks (`database`, `map_manager`, `character_tracker_manager`), never error details |
+| `200 {"status":"ready"}` | Not draining, the database answers `SELECT 1` within 1 s, and (until the first success only) `WandererApp.Map.Manager` and `WandererApp.Character.TrackerManager` run |
+| `503 {"status":"not_ready","failed":[...]}` | Any check fails; `failed` names the checks (`draining`, `database`, `map_manager`, `character_tracker_manager`), never error details |
 
 It is public and unauthenticated like any load-balancer check, sits outside the `:api` pipeline (so
-`WANDERER_PUBLIC_API_DISABLED` does not affect it), and sends `cache-control: no-store`. An open port
-is not enough: the web endpoint starts before the map and character managers.
+`WANDERER_PUBLIC_API_DISABLED` does not affect it), sends `cache-control: no-store` and is not in the
+request log. An open port is not enough: the web endpoint starts before the map and character managers.
+After the first success the managers are no longer checked: `WandererApp.Map.Manager` is not restarted
+if it dies, and that must not take a node that still serves pages out of the proxy.
+
+**Draining.** `bin/wanderer_app rpc "WandererApp.Fork.Readiness.drain()"` makes the check answer 503
+until the node restarts, so the proxy stops sending it new requests before it is stopped.
 
 ## Rules for a zero-downtime deploy
 
@@ -30,5 +35,6 @@ is not enough: the web endpoint starts before the map and character managers.
   sync too.
 - **Run migrations once, before the new node starts** (`bin/migrate.sh`, or `entrypoint.sh db migrate`
   in the image), not on every container start.
-- **Keep both nodes up for as little time as possible.** Two unclustered nodes both track characters
-  and run map servers; stop the old one as soon as traffic has moved.
+- **Drain the old node, then stop it soon after.** A new node does no map or character work until
+  traffic reaches it, but two unclustered nodes that both have users both track characters and run map
+  servers. Drain, wait for the proxy to notice, stop.

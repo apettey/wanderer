@@ -384,7 +384,7 @@ defmodule WandererAppWeb.Router do
   end
 
   # Fork: readiness for zero-downtime deploys; no pipeline, so WANDERER_PUBLIC_API_DISABLED cannot break it
-  get "/api/fork/ready", WandererAppWeb.Fork.ReadinessController, :show
+  get "/api/fork/ready", WandererAppWeb.Fork.ReadinessController, :show, log: false
 
   # scope "/api/licenses", WandererAppWeb do
   #   pipe_through [:api, :api_license_management]

@@ -5,7 +5,7 @@
 ## Description
 
 `GET /api/fork/ready` answers 200 when the node can take traffic (database answers, map and character
-managers running) and 503 otherwise. Deploys use it to start a new release next to the old one and
+managers started) and 503 otherwise, or once the deploy has drained the node. Deploys use it to start a new release next to the old one and
 switch traffic only once it is ready (blue/green in eve-infrastructure), instead of stopping Wanderer
 first. How it fits together: [docs/fork/DEPLOYING.md](../../docs/fork/DEPLOYING.md).
 

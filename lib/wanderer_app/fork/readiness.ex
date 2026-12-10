@@ -4,12 +4,21 @@ defmodule WandererApp.Fork.Readiness do
   deploys: the deploy waits for it before switching traffic over, and the reverse
   proxy health-checks it (see `docs/fork/DEPLOYING.md`).
 
-  Ready means the database answers and the processes that serve maps are running.
-  The supervision tree starts the web endpoint before the map and character
-  managers, so a listening port alone is not enough.
+  Ready means:
+
+  - the node is not draining (`drain/0`: the deploy calls it on the old node so
+    the proxy moves traffic away before the node is stopped),
+  - the database answers, and
+  - on the first success only: the map and character managers run. The web
+    endpoint starts before them, so a listening port alone is not enough. Once
+    they have run, the answer no longer depends on them: `WandererApp.Map.Manager`
+    is not restarted by its supervisor if it dies, and a node that keeps serving
+    pages must not drop out of the proxy for it.
   """
 
-  @db_timeout_ms 2_000
+  @db_timeout_ms 1_000
+  @started_key {__MODULE__, :started}
+  @draining_key {__MODULE__, :draining}
 
   @default_processes [WandererApp.Map.Manager, WandererApp.Character.TrackerManager]
 
@@ -21,8 +30,37 @@ defmodule WandererApp.Fork.Readiness do
   """
   @spec check() :: {:ok | :error, keyword(result())}
   def check do
-    [{:database, database()} | Enum.map(processes(), &{process_key(&1), process(&1)})]
-    |> evaluate()
+    result = evaluate(draining_check() ++ [{:database, database()}] ++ startup_checks())
+
+    with {:ok, _} <- result, do: :persistent_term.put(@started_key, true)
+
+    result
+  end
+
+  @doc """
+  Marks this node as draining: from now on `check/0` fails, so the proxy stops
+  sending it new requests. The deploy runs it on the old node before stopping it
+  (`bin/wanderer_app rpc "WandererApp.Fork.Readiness.drain()"`). Only a restart undoes it.
+  """
+  @spec drain() :: :ok
+  def drain, do: :persistent_term.put(@draining_key, true)
+
+  @doc false
+  # For tests: forget the first success and any drain.
+  def reset do
+    :persistent_term.erase(@started_key)
+    :persistent_term.erase(@draining_key)
+    :ok
+  end
+
+  defp draining_check do
+    if :persistent_term.get(@draining_key, false), do: [draining: {:error, :draining}], else: []
+  end
+
+  defp startup_checks do
+    if :persistent_term.get(@started_key, false),
+      do: [],
+      else: Enum.map(processes(), &{process_key(&1), process(&1)})
   end
 
   @doc "Turns individual check results into the overall answer."
